@@ -81,7 +81,13 @@ export const points: { name: string; description: string; type: PoiType; icon: s
   { name: 'Mount Shasta', description: 'A volcanic peak in Northern California’s Cascade Range.', type: 'outdoors', icon: '▲', coordinates: [41.40919603, -122.19488836] },
 ];
 
-export const metricBreaks: Record<Metric, number[]> = { home: [250000, 400000, 650000], rent: [1000, 1400, 1900], income: [50000, 70000, 100000] };
+export const nationalMedians: Record<Metric, number> = { home: 332700, rent: 1413, income: 80734 };
+export const metricBreaks: Record<Metric, [number, number]> = { home: [285000, 385000], rent: [1200, 1650], income: [69000, 93000] };
+export const outlineWidths = [0.8, 1.65, 2.85];
+
+export function geographyLabel(geography: CountyProperties) {
+  return geography.label ?? `${geography.name} County`;
+}
 
 export const demographics = {
   under18: 'Under 18',
@@ -101,6 +107,8 @@ export type Demographic = keyof typeof demographics;
 export interface CountyProperties {
   id: string;
   name: string;
+  label?: string;
+  housing?: Partial<Record<Metric, number>>;
   winner?: 'Republican' | 'Democratic';
   margin?: number;
   voteShares?: { republican: number; democratic: number };

@@ -1,6 +1,6 @@
 # Explore Places
 
-Open [the West Coast pilot](https://tennesseekaplan.github.io/FindHousing/explore/) on GitHub Pages or run `npm run dev` and open `http://localhost:3000/explore/`. The pilot uses nine towns across Washington, Oregon, and California. Try **Try the coastal search** to apply a five-mile Pacific coast limit, a ten-mile Catholic church limit, and a Republican county winner in 2024.
+Open [Explore Places](https://tennesseekaplan.github.io/FindHousing/explore/) on GitHub Pages or run `npm run dev` and open `http://localhost:3000/explore/`. The map covers the 50 states and DC. Select Alaska or Hawaii from **Map region**. The town search uses nine towns across Washington, Oregon, and California. Try **Try the coastal search** to apply a five-mile Pacific coast limit, a ten-mile Catholic church limit, and a Republican county winner in 2024.
 
 ## Data in the pilot
 
@@ -11,13 +11,23 @@ Open [the West Coast pilot](https://tennesseekaplan.github.io/FindHousing/explor
 - The nine pilot counties have 2025 QCEW annual average employment for private employers across the published private industry sectors. Figures cover jobs by workplace county. Suppressed or absent sector counts appear as unavailable. [BLS QCEW downloads](https://www.bls.gov/cew/downloadable-data-files.htm)
 - Church markers use mapped OpenStreetMap building coordinates, with source objects listed in `src/places/churches.json`. Outdoor markers use coordinates from their Wikipedia articles. The coastal search still uses sample distances. [OpenStreetMap attribution and licensing](https://www.openstreetmap.org/copyright)
 
-The county fill shows either election results or one demographic share. The demographic ramp runs from dark for a lower share to light for a higher share. Housing and income use a separate dot pattern clipped to the same county boundaries, with denser dots for higher values. Click a county, open **County details**, and expand **County demographics** to see the breakdown.
+The map fill shows either election results or one demographic share. The demographic ramp runs from dark for a lower share to light for a higher share. A neutral outline represents one housing or income measure. Its width increases across three fixed tiers around the 2020–2024 ACS national median. The default measure is gross rent. The overview shows state medians, and a state selection shows its county equivalents. A light boundary indicates an unavailable or disabled measure. Click a county, open **County details**, and expand **County demographics** to see the breakdown.
 
 The search reads plain-language filters for the pilot states, 2024 county winners, county home value and rent limits, sample coastal and church distances, mapped church presence, and walkability sorting. **Parsed parameters** shows the filters that ran. Other terms are displayed as unapplied.
 
 ## Connect real sources
 
-The prototype reads three files. County geometry, elections, and demographics live in `src/places/west-coast-counties.geojson`. The validated housing and jobs snapshot is `src/places/county-metrics.json`. Town anchors and outdoor coordinates live in `src/places/data.ts`. Keep FIPS as strings so leading zeros survive joins.
+The browser fetches the state overview from `public/explore/place-geography/states.geojson` and loads one state file when you select a state. The West Coast town search uses `src/places/west-coast-counties.geojson`. Housing and jobs estimates are in `src/places/county-metrics.json`. Vite publishes the processed files to GitHub Pages with the app. Raw Census and election downloads live in the build workspace. Explore Places serves these read-only public snapshots without a database.
+
+To regenerate the nationwide geography files, unpack the Census county shapefile and download the ACS B01001 and B03002 tables and the county election CSV linked above. Use the original ACS housing tables so the state medians use the same vintage as the county figures. Run the importer with Python and GDAL.
+
+```sh
+python scripts/build_place_geography.py --boundaries path/to/cb_2025_us_county_5m.shp \
+  --age path/to/b01001.dat --race path/to/b03002.dat --elections path/to/election.csv \
+  --acs-dir path/to/acs --output public/explore/place-geography
+```
+
+The importer reads state and county Census IDs as strings and preserves leading zeros. Election returns appear only when the source geography matches the map, so Alaska, Connecticut, and Hawaii have statewide results even where individual county equivalents have blank returns. The national overview uses a simplified state boundary layer generated from the county boundaries.
 
 To rebuild the housing and jobs snapshot, download `acsdt5y2024-b25077.dat`, `acsdt5y2024-b25064.dat`, and `acsdt5y2024-b19013.dat` from the ACS table directory above. Place the annual BLS area slices in a separate directory as `{county_fips}.csv`. The URLs follow `https://data.bls.gov/cew/data/api/2025/a/area/{county_fips}.csv`. Use the pilot FIPS codes in `src/places/data.ts`, or include additional counties. Run the importer from the repo root using Python 3.11 or later.
 
@@ -27,7 +37,7 @@ python scripts/build_place_metrics.py --acs-dir path/to/acs --qcew-dir path/to/q
 
 The importer checks state coverage, duplicate rows, BLS vintage and ownership, and suppressed values. The output includes SHA-256 hashes for all source files.
 
-The initial scope follows the workbook's ACS bulk and QCEW entries. The referenced `CODEX_IMPLEMENTATION.md` was not included with the workbook. Place-level ACS, current housing indices, the other workbook layers, and expansion of the map beyond the pilot still need integration. Review Zillow’s redistribution terms before shipping research series in the public snapshot. Replace the prototype distances with computations using NOAA shoreline and verified feature data. [Zillow Research terms and data](https://www.zillow.com/research/data/) · [NOAA shoreline](https://www.fisheries.noaa.gov/inport/item/60812) · [OpenStreetMap extracts](https://download.geofabrik.de/north-america/us/)
+The initial scope follows the workbook's ACS bulk and QCEW entries. The referenced `CODEX_IMPLEMENTATION.md` was not included with the workbook. Place-level ACS, current housing indices, the other workbook layers, and nationwide town search still need integration. Review Zillow’s redistribution terms before shipping research series in the public snapshot. Replace the prototype distances with computations using NOAA shoreline and verified feature data. [Zillow Research terms and data](https://www.zillow.com/research/data/) · [NOAA shoreline](https://www.fisheries.noaa.gov/inport/item/60812) · [OpenStreetMap extracts](https://download.geofabrik.de/north-america/us/)
 
 Public downloads can be processed into versioned static snapshots. Map filtering, election shading, and comparison then run in the browser. A future shared town shortlist can use the same backend project as NYC Rentals with its own place identifiers. The pilot’s comparison selection is temporary. External provider credentials are unnecessary for this snapshot.
 

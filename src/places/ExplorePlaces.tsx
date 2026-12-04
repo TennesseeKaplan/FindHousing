@@ -3,7 +3,7 @@ import { Button, Callout, Dialog, DialogBody, HTMLSelect, InputGroup, Tag } from
 import { Icon } from '../icons';
 import metricsUrl from './county-metrics.json?url';
 import countySnapshotUrl from './west-coast-counties.geojson?url';
-import { demographics, emptySearch, industries, metrics, places } from './data';
+import { demographics, emptySearch, geographyLabel, industries, metrics, places } from './data';
 import type { CountyMetrics, CountyProperties, Demographic, Industry, Metric, Place, MetricsSnapshot, Search } from './data';
 import { PlacesMap } from './PlacesMap';
 import type { CountyCollection, MapFocus, MapLayers } from './PlacesMap';
@@ -50,6 +50,10 @@ function Facts({ county, showMargins = false }: { county?: CountyMetrics; showMa
 }
 
 export function ExplorePlaces() {
+  const [region, setRegion] = useState('US');
+  const [states, setStates] = useState<CountyCollection | null>(null);
+  const [regional, setRegional] = useState<{ region: string; counties: CountyCollection } | null>(null);
+  const [regionError, setRegionError] = useState(false);
   const [counties, setCounties] = useState<CountyCollection | null>(null);
   const [snapshot, setSnapshot] = useState<MetricsSnapshot | null>(null);
   const [mapError, setMapError] = useState(false);
@@ -59,7 +63,7 @@ export function ExplorePlaces() {
   const [search, setSearch] = useState<Search>(emptySearch);
   const [layers, setLayers] = useState(initialLayers);
   const [demographic, setDemographic] = useState<Demographic>('white');
-  const [metric, setMetric] = useState<Metric>('home');
+  const [metric, setMetric] = useState<Metric>('rent');
   const [winner, setWinner] = useState('');
   const [sort, setSort] = useState('default');
   const [mobileView, setMobileView] = useState<'map' | 'results'>('map');
@@ -78,6 +82,11 @@ export function ExplorePlaces() {
         if (!response.ok) throw new Error('Could not load county boundaries');
         return response.json();
       }).then(setCounties).catch(() => { if (!controller.signal.aborted) setMapError(true); });
+    fetch(`${import.meta.env.BASE_URL}place-geography/states.geojson`, { signal: controller.signal })
+      .then(response => {
+        if (!response.ok) throw new Error('Could not load state boundaries');
+        return response.json();
+      }).then(setStates).catch(() => { if (!controller.signal.aborted) setMapError(true); });
     fetch(metricsUrl, { signal: controller.signal })
       .then(response => {
         if (!response.ok) throw new Error('Could not load county metrics');
@@ -86,7 +95,35 @@ export function ExplorePlaces() {
     return () => controller.abort();
   }, []);
 
-  const countyIndex = useMemo(() => new Map(counties?.features.map(feature => [feature.properties.id, feature.properties])), [counties]);
+  useEffect(() => {
+    if (region === 'US' || region === 'west') return;
+    const controller = new AbortController();
+    fetch(`${import.meta.env.BASE_URL}place-geography/${region}.geojson`, { signal: controller.signal })
+      .then(response => {
+        if (!response.ok) throw new Error('Could not load state counties');
+        return response.json();
+      }).then(counties => setRegional({ region, counties }))
+      .catch(() => { if (!controller.signal.aborted) setRegionError(true); });
+    return () => controller.abort();
+  }, [region]);
+
+  const mapGeography = region === 'US' ? states : region === 'west' ? counties
+    : regional?.region === region ? regional.counties : null;
+  const countyIndex = useMemo(() => new Map(
+    [...counties?.features ?? [], ...regional?.counties.features ?? []]
+      .map(feature => [feature.properties.id, feature.properties]),
+  ), [counties, regional]);
+  const stateOptions = states?.features.map(feature => feature.properties)
+    .sort((a, b) => a.name.localeCompare(b.name)) ?? [];
+
+  function browseRegion(next: string) {
+    setRegionError(false);
+    setRegion(next);
+    setActiveCountyId(null);
+    setSingleResult(false);
+    setFocus({ type: 'overview' });
+  }
+
   function matchingPlaces(next: Search) {
     return places.filter(place =>
     (!next.state || place.state === next.state) &&
@@ -158,6 +195,7 @@ export function ExplorePlaces() {
     setSelected(null);
     setSingleResult(false);
     const reset = next === emptySearch;
+    setRegion(reset ? 'US' : 'west');
     setFocus({ type: reset ? 'overview' : 'results' });
     setActiveCountyId(reset ? null : orderedPlaces(next, order)[0]?.countyId ?? null);
     setWinner('');
@@ -187,6 +225,7 @@ export function ExplorePlaces() {
   function selectResult(index: number) {
     const place = found[index];
     if (!place) return;
+    setRegion('west');
     setSingleResult(true);
     setActiveCountyId(place.countyId);
     setFocus({ type: 'county', id: place.countyId });
@@ -200,11 +239,11 @@ export function ExplorePlaces() {
     <main className="places-main">
       <div className="places-intro">
         <div>
-          <div className="location-label"><Icon name="pin" size={14} /> WEST COAST PILOT</div>
+          <div className="location-label"><Icon name="pin" size={14} /> U.S. COUNTY MAP</div>
           <h1>Find a place to call home.</h1>
-          <p>Compare towns by cost, surroundings, and local employment.</p>
+          <p>Explore U.S. counties and compare towns in the West Coast pilot.</p>
         </div>
-        <Tag className="snapshot-tag" icon="lab-test" minimal>Prototype · sample distances</Tag>
+        <Tag className="snapshot-tag" icon="lab-test" minimal>West Coast town search · sample distances</Tag>
       </div>
 
       <div className="places-filters">
@@ -264,16 +303,26 @@ export function ExplorePlaces() {
       </div>
       <div className="places-workspace" data-mobile-view={mobileView}>
         <section className="places-map-panel" aria-label="Map and layers">
-          {mapError && <Callout intent="warning">County boundaries or statistics could not be loaded.</Callout>}
+          <label className="places-map-region">Map region
+            <HTMLSelect value={region} onChange={event => browseRegion(event.currentTarget.value)}>
+              <option value="US">United States</option>
+              <option value="west">West Coast pilot</option>
+              {stateOptions.map(state => <option key={state.id} value={state.id}>{state.name}</option>)}
+            </HTMLSelect>
+          </label>
+          {(mapError || regionError) && <Callout intent="warning">Map boundaries or statistics could not be loaded.</Callout>}
           <div className="places-map-frame">
-            <PlacesMap counties={counties} snapshot={snapshot} matches={found} layers={layers} metric={metric}
+            <PlacesMap counties={mapGeography} region={region} onState={browseRegion} snapshot={snapshot} matches={found} layers={layers} metric={metric}
               demographic={demographic} winner={winner} selected={activeCountyId} focus={focus} mobileView={mobileView} onSelect={selectCounty} onDetails={showCountyDetails} />
             <MapLegend layers={layers} onLayer={changeLayer}
               metric={metric} onMetric={setMetric} demographic={demographic} onDemographic={setDemographic}
               winner={winner} onWinner={setWinner} />
-            {activeCounty && <div className="map-selection-label">{activeCounty.name} County</div>}
+            {activeCounty && <div className="map-selection-label">{geographyLabel(activeCounty)}</div>}
             <Button className="map-fit-button" icon="zoom-to-fit" small text={filtersActive && found.length ? 'Fit results' : 'Reset map'}
-              onClick={() => setFocus({ type: filtersActive && found.length ? 'results' : 'overview' })} />
+              onClick={() => {
+                if (filtersActive && found.length) setRegion('west');
+                setFocus({ type: filtersActive && found.length ? 'results' : 'overview' });
+              }} />
           </div>
         </section>
 
@@ -300,7 +349,7 @@ export function ExplorePlaces() {
           {singleResult && <Button className="back-to-results" variant="minimal" icon="arrow-left" small text="All results"
             onClick={() => { setSingleResult(false); setActiveCountyId(null); setFocus({ type: filtersActive ? 'results' : 'overview' }); }} />}
           {countyOnly && <div className="county-summary">
-            <strong>{activeCounty.name} County</strong>
+            <strong>{geographyLabel(activeCounty)}</strong>
             <Facts county={snapshot?.counties[activeCounty.id]} />
             <Button variant="minimal" small text="County details" onClick={() => showCountyDetails(activeCounty.id)} />
           </div>}
@@ -343,9 +392,9 @@ export function ExplorePlaces() {
     </main>
 
     <Dialog className="place-dialog" isOpen={Boolean(detailCounty)} onClose={() => setSelected(null)}
-      title={detail ? `${detail.name}, ${detail.state}` : detailCounty ? `${detailCounty.name} County` : 'Place details'}>
+      title={detail ? `${detail.name}, ${detail.state}` : detailCounty ? geographyLabel(detailCounty) : 'Place details'}>
       {detailCounty && <DialogBody>
-        {detail && <p className="place-detail-context">{detailCounty.name} County · {detail.coastMiles} mi to the Pacific coast · {detail.parishMiles} mi to {detail.parish} <span className="places-source">Sample distances</span></p>}
+        {detail && <p className="place-detail-context">{geographyLabel(detailCounty)} · {detail.coastMiles} mi to the Pacific coast · {detail.parishMiles} mi to {detail.parish} <span className="places-source">Sample distances</span></p>}
         <h3>Housing and income <Source href={censusSource}>ACS ’20–’24</Source></h3>
         <Facts county={detailMetrics} showMargins />
         {detail && walkability[detail.id] && <>
@@ -354,7 +403,7 @@ export function ExplorePlaces() {
         </>}
         <h3>Local economy <Source href={jobsSource}>BLS ’25</Source></h3>
         {leadingIndustries.length ? <p className="place-detail-context">
-          The largest reported private industries in {detailCounty.name} County are {new Intl.ListFormat('en-US').format(leadingIndustries.map(([, label]) => label.toLowerCase()))}.
+          The largest reported private industries in {geographyLabel(detailCounty)} are {new Intl.ListFormat('en-US').format(leadingIndustries.map(([, label]) => label.toLowerCase()))}.
         </p> : <p className="place-detail-context">County industry data is unavailable in this snapshot.</p>}
         {localJobs && <details className="place-economy-details">
         <summary>See employment by industry</summary>

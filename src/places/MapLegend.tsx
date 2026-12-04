@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Button, HTMLSelect, Switch } from '@blueprintjs/core';
-import { demographics, metricBreaks, metrics } from './data';
+import { demographics, metricBreaks, metrics, nationalMedians, outlineWidths } from './data';
 import type { Demographic, Metric } from './data';
 import type { MapLayers } from './PlacesMap';
 
@@ -97,10 +97,14 @@ export function MapLegend({ layers, onLayer, metric, onMetric, demographic, onDe
           <span>{demographics[demographic]}</span>
           <i aria-hidden="true" /><div><span>0% · lower</span><span>100% · higher</span></div>
         </div>}
-        {layers.metrics && <div className="map-key-density">
+        {layers.metrics && <div className="map-key-outlines">
           <span>{metrics[metric]}</span>
-          <small>Denser dots represent higher values.</small>
-          <small>Breaks: {metricBreaks[metric].map(value => `$${value.toLocaleString('en-US')}`).join(' · ')}</small>
+          <small>U.S. median ${nationalMedians[metric].toLocaleString('en-US')}</small>
+          {[
+            `Under $${metricBreaks[metric][0].toLocaleString('en-US')}`,
+            `$${metricBreaks[metric][0].toLocaleString('en-US')}–$${(metricBreaks[metric][1] - 1).toLocaleString('en-US')}`,
+            `$${metricBreaks[metric][1].toLocaleString('en-US')} and up`,
+          ].map((label, index) => <span key={label}><i style={{ borderTopWidth: outlineWidths[index] }} />{label}</span>)}
         </div>}
         {layers.outdoors && <span><i className="key-outdoors">▲</i>Outdoor places · zoom in</span>}
         {layers.churches && <span><i className="key-church">✚</i>Catholic churches · zoom in</span>}
