@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Button, Callout, Dialog, DialogBody, HTMLSelect, InputGroup, Tag } from '@blueprintjs/core';
 import { Icon } from '../icons';
 import metricsUrl from './county-metrics.json?url';
@@ -59,15 +59,8 @@ export function ExplorePlaces() {
   const [selected, setSelected] = useState<string | null>(null);
   const [compared, setCompared] = useState<string[]>([]);
   const [compareOpen, setCompareOpen] = useState(false);
-  const cardList = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const list = cardList.current;
-    const active = list?.querySelector<HTMLElement>('.place-card-active');
-    if (active && list && window.matchMedia('(min-width: 751px)').matches) {
-      list.scrollTo({ top: active.offsetTop - 8, behavior: 'smooth' });
-    }
-  }, [activeCountyId]);
+  const [singleResult, setSingleResult] = useState(false);
+  const showCountyDetails = useCallback((id: string) => setSelected(`county:${id}`), []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -103,7 +96,8 @@ export function ExplorePlaces() {
   const activeCounty = countyIndex.get(activeCountyId ?? '');
   const activeTown = found.find(place => place.countyId === activeCountyId);
   const resultIndex = found.findIndex(place => place.countyId === activeCountyId);
-  const countyOnly = activeCounty && !activeTown;
+  const countyOnly = singleResult && activeCounty && !activeTown;
+  const visiblePlaces = singleResult ? (activeTown ? [activeTown] : []) : found;
   const comparison = places.filter(place => compared.includes(place.id));
   const filtersActive = Boolean(search.state || search.coast || search.church || search.jobs || search.lean || search.rent);
 
@@ -115,6 +109,7 @@ export function ExplorePlaces() {
     setDraft(next);
     setSearch(next);
     setSelected(null);
+    setSingleResult(false);
     const reset = next === emptySearch;
     setFocus({ type: reset ? 'overview' : 'results' });
     setActiveCountyId(reset ? null : matchingPlaces(next)[0]?.countyId ?? null);
@@ -126,14 +121,16 @@ export function ExplorePlaces() {
     }));
   }
 
-  function selectCounty(county: CountyProperties) {
+  function selectCounty(county: CountyProperties, popup: Extract<MapFocus, { type: 'county' }>['popup']) {
+    setSingleResult(true);
     setActiveCountyId(county.id);
-    setFocus({ type: 'county', id: county.id });
+    setFocus({ type: 'county', id: county.id, popup });
   }
 
   function selectResult(index: number) {
     const place = found[index];
     if (!place) return;
+    setSingleResult(true);
     setActiveCountyId(place.countyId);
     setFocus({ type: 'county', id: place.countyId });
   }
@@ -181,8 +178,9 @@ export function ExplorePlaces() {
           {mapError && <Callout intent="warning">County boundaries or statistics could not be loaded.</Callout>}
           <div className="places-map-frame">
             <PlacesMap counties={counties} snapshot={snapshot} matches={found} layers={layers} metric={metric}
-              demographic={demographic} industry={mappedIndustry} winner={winner} selected={activeCountyId} focus={focus} onSelect={selectCounty} />
+              demographic={demographic} industry={mappedIndustry} winner={winner} selected={activeCountyId} focus={focus} onSelect={selectCounty} onDetails={showCountyDetails} />
             <MapLegend layers={layers} onLayer={(layer, enabled) => setLayers(current => ({ ...current, [layer]: enabled }))}
+              onOutdoors={enabled => setLayers(current => ({ ...current, outdoors: enabled, churches: enabled }))}
               metric={metric} onMetric={setMetric} demographic={demographic} onDemographic={setDemographic}
               industry={mappedIndustry} onIndustry={setMappedIndustry} winner={winner} onWinner={setWinner} />
             {activeCounty && <div className="map-selection-label">{activeCounty.name} County</div>}
@@ -201,13 +199,15 @@ export function ExplorePlaces() {
             <span aria-live="polite">{activeTown ? `${resultIndex + 1} of ${found.length} · ${activeTown.name}` : 'Browse results'}</span>
             <Button variant="minimal" small icon="chevron-right" aria-label="Next place" disabled={resultIndex >= found.length - 1} onClick={() => selectResult(resultIndex + 1)} />
           </div>}
+          {singleResult && <Button className="back-to-results" variant="minimal" icon="arrow-left" small text="All results"
+            onClick={() => { setSingleResult(false); setActiveCountyId(null); setFocus({ type: filtersActive ? 'results' : 'overview' }); }} />}
           {countyOnly && <div className="county-summary">
             <strong>{activeCounty.name} County</strong>
             <Facts county={snapshot?.counties[activeCounty.id]} />
-            <Button variant="minimal" small text="County details" onClick={() => setSelected(`county:${activeCounty.id}`)} />
+            <Button variant="minimal" small text="County details" onClick={() => showCountyDetails(activeCounty.id)} />
           </div>}
-          <div className="place-cards" ref={cardList}>
-            {found.map(place => {
+          <div className="place-cards">
+            {visiblePlaces.map(place => {
               const county = countyIndex.get(place.countyId);
               const observed = snapshot?.counties[place.countyId];
               const jobs = observed?.privateJobs?.[search.industry];
@@ -217,7 +217,7 @@ export function ExplorePlaces() {
               return <article key={place.id} className={`place-card ${active ? 'place-card-active' : ''}`}>
                 {photo && <img className="place-card-photo" loading="lazy" src={`../place-photos/${place.id}.webp`} alt={photo.title} />}
                 <div className="place-card-content">
-                <div className="place-card-title"><h3><button className="place-title-button" onClick={() => { selectResult(found.indexOf(place)); setSelected(place.id); }}>{place.name}, {place.state}</button></h3>
+                <div className="place-card-title"><h3><button className="place-title-button" onClick={() => selectResult(found.indexOf(place))}>{place.name}, {place.state}</button></h3>
                   {county?.winner && <span title={`${county.winner} county win, 2024 · MIT Election Lab`} className={`winner-badge ${county.winner === 'Republican' ? 'winner-rep' : 'winner-dem'}`}>{county.winner === 'Republican' ? 'R' : 'D'} +{((county.margin ?? 0) * 100).toFixed(1)}</span>}
                 </div>
                 <p>{place.county} County · {place.coastMiles} mi to coast <span className="places-source">Sample</span></p>
@@ -227,15 +227,18 @@ export function ExplorePlaces() {
                   <span>{filtersActive && search.jobs ? <>
                     {industries[search.industry]} · {jobs?.toLocaleString('en-US') ?? 'Unavailable'} jobs <Source href={jobsSource}>BLS ’25</Source>
                   </> : `Catholic church · ${place.parishMiles} mi`}</span>
+                  <div className="place-card-buttons">
+                  {singleResult && <Button variant="minimal" small text="Details" onClick={() => setSelected(place.id)} />}
                   <Button variant="minimal" small icon={inCompare ? 'tick' : 'plus'} aria-pressed={inCompare} disabled={!inCompare && compared.length >= 3}
                     aria-label={`${inCompare ? 'Remove' : 'Compare'} ${place.name}`} onClick={() => setCompared(current => inCompare ? current.filter(id => id !== place.id) : [...current, place.id])} />
+                  </div>
                 </div>
                 {photo && <a className="places-source photo-source" href={photo.url} target="_blank" rel="noreferrer"
                   title="Original photograph and license · resized and cropped">© {photo.credit} · {photo.license}</a>}
                 </div>
               </article>;
             })}
-            {!found.length && <Callout icon="search" title="No towns match">Widen your distance, job, or budget limits to see more of the pilot.</Callout>}
+            {!found.length && !countyOnly && <Callout icon="search" title="No towns match">Widen your distance, job, or budget limits to see more of the pilot.</Callout>}
           </div>
         </section>
       </div>

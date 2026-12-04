@@ -16,14 +16,14 @@ export interface MapLayers {
   demographics: boolean;
 }
 
-export type MapFocus = { type: 'overview' | 'results' } | { type: 'county'; id: string };
+export type MapFocus = { type: 'overview' | 'results' } | { type: 'county'; id: string; popup?: L.LatLng };
 
 const coastBounds = L.latLngBounds([37.4, -126], [49.1, -117]);
 const stateLabels: [[number, number], string][] = [
   [[47.15, -120.4], 'WA'], [[44.05, -120.75], 'OR'], [[38.0, -120.3], 'CA'],
 ];
 
-export function PlacesMap({ counties, snapshot, matches, layers, metric, demographic, industry, winner, selected, focus, onSelect }: {
+export function PlacesMap({ counties, snapshot, matches, layers, metric, demographic, industry, winner, selected, focus, onSelect, onDetails }: {
   counties: CountyCollection | null;
   snapshot: MetricsSnapshot | null;
   matches: Place[];
@@ -34,7 +34,8 @@ export function PlacesMap({ counties, snapshot, matches, layers, metric, demogra
   winner: string;
   selected: string | null;
   focus: MapFocus;
-  onSelect: (county: CountyProperties) => void;
+  onSelect: (county: CountyProperties, position: L.LatLng) => void;
+  onDetails: (countyId: string) => void;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
@@ -68,7 +69,7 @@ export function PlacesMap({ counties, snapshot, matches, layers, metric, demogra
         const county = feature.properties;
         const path = countyLayer as L.Polygon;
         countyPaths.current.set(county.id, path);
-        path.on('click', () => select.current(county));
+        path.on('click', (event: L.LeafletMouseEvent) => select.current(county, event.latlng));
       },
     }).addTo(instance);
     for (const feature of counties.features) {
@@ -84,7 +85,8 @@ export function PlacesMap({ counties, snapshot, matches, layers, metric, demogra
         if (event instanceof KeyboardEvent && (event.key === 'Enter' || event.key === ' ')) {
           event.preventDefault();
           event.stopPropagation();
-          select.current(county);
+          const path = countyPaths.current.get(county.id);
+          if (path) select.current(county, path.getBounds().getCenter());
         }
       });
     }
@@ -125,6 +127,7 @@ export function PlacesMap({ counties, snapshot, matches, layers, metric, demogra
     if (!instance || !counties || lastFocus.current === focus) return;
     lastFocus.current = focus;
     instance.stop();
+    instance.closePopup();
     if (focus.type === 'county') {
       const bounds = countyPaths.current.get(focus.id)?.getBounds();
       if (bounds?.isValid()) instance.fitBounds(bounds, { maxZoom: 9, padding: [34, 44], animate: true });
@@ -139,6 +142,42 @@ export function PlacesMap({ counties, snapshot, matches, layers, metric, demogra
       instance.fitBounds(coastBounds, { padding: [12, 18], animate: true });
     }
   }, [counties, focus, matches]);
+
+  useEffect(() => {
+    const instance = map.current;
+    if (!instance || focus.type !== 'county' || !focus.popup || !counties) return;
+    const county = counties.features.find(feature => feature.properties.id === focus.id)?.properties;
+    if (!county) return;
+
+    const card = document.createElement('div');
+    card.className = 'county-popup-card';
+    const title = document.createElement('strong');
+    title.textContent = `${county.name} County`;
+    const figures = document.createElement('dl');
+    const housing = snapshot?.counties[focus.id]?.housing;
+    for (const [label, value] of [
+      ['Median rent', housing?.rent?.estimate],
+      ['Median home value', housing?.home?.estimate],
+    ] as const) {
+      const term = document.createElement('dt');
+      const estimate = document.createElement('dd');
+      term.textContent = label;
+      estimate.textContent = value == null ? 'Unavailable' : `$${value.toLocaleString('en-US')}`;
+      figures.append(term, estimate);
+    }
+    const source = document.createElement('small');
+    source.textContent = 'ACS ’20–’24';
+    const details = document.createElement('button');
+    details.type = 'button';
+    details.textContent = 'County details';
+    details.addEventListener('click', () => onDetails(focus.id));
+    card.append(title, figures, source, details);
+    const popup = L.popup({ autoPan: false, maxWidth: 240, className: 'county-popup' })
+      .setLatLng(focus.popup)
+      .setContent(card)
+      .openOn(instance);
+    return () => { popup.remove(); };
+  }, [counties, focus, snapshot, onDetails]);
 
   useEffect(() => {
     const instance = map.current;

@@ -90,13 +90,10 @@
 .map-legend { position: absolute; z-index: 500; top: 12px; right: 12px; display: flex; align-items: flex-end; flex-direction: column; gap: 5px; }
 .map-legend .legend-trigger, .map-fit-button.bp6-button { background: #fff; box-shadow: 0 2px 8px #23483326; }
 .legend-controls { width: min(235px, 69vw); max-height: 365px; overflow: auto; background: #fff; border: 1px solid #d7e0d6; border-radius: 10px; padding: 5px 10px; box-shadow: 0 5px 16px #21473421; }
-.legend-controls > details + details { border-top: 1px solid #e7ede5; }
-.legend-controls summary { padding: 9px 0; font-weight: 690; cursor: pointer; }
 .legend-controls .bp6-control { margin: 0 0 7px; font-size: 12px; }
 .legend-controls .bp6-html-select { margin-bottom: 8px; }
 .legend-controls .bp6-html-select select { font-size: 12px; }
 .legend-nested { padding-left: 9px; }
-.legend-nested summary { font-size: 12px; padding: 5px 0; }
 .legend-options { display: grid; gap: 2px; margin-bottom: 5px; }
 .legend-options .bp6-button { justify-content: flex-start; text-align: left; white-space: normal; font-size: 11px; }
 .legend-election { display: flex; flex-wrap: wrap; gap: 5px; padding-bottom: 8px; }
@@ -127,3 +124,24 @@
 @media (max-width: 750px) { .places-map-frame { min-height: 390px; } .legend-controls { max-height: 275px; } }
 .place-jobs-heading { color: #5c7165; font-size: 11px; font-weight: 650; }
 .place-jobs-heading span:not(:first-child) { text-align: right; }
+
+.legend-group + .legend-group { border-top: 1px solid #e7ede5; }
+.legend-group-heading { min-height: 35px; display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.legend-group-heading .bp6-control { margin: 0; font-weight: 650; flex: 1; }
+.legend-group-content { padding: 0 0 5px 3px; }
+.legend-group-content[hidden] { display: none; }
+.legend-nested .legend-group-heading { min-height: 29px; }
+.legend-nested .legend-group-heading .bp6-control { font-weight: 500; }
+.back-to-results.bp6-button { align-self: flex-start; margin: 4px 9px 0; }
+.place-card-photo { cursor: pointer; }
+.place-card-buttons { display: flex; align-items: center; gap: 3px; }
+.county-popup-card strong { display: block; font-size: 15px; color: #1b382c; padding-right: 10px; }
+.county-popup-card dl { display: grid; grid-template-columns: 1fr auto; gap: 5px 11px; margin: 8px 0 3px; }
+.county-popup-card dd { margin: 0; font-weight: 750; }
+.county-popup-card small { color: #5b7166; }
+.county-popup-card button { display: block; border: 0; padding: 4px 0 0; background: transparent; color: #255541; font-weight: 700; cursor: pointer; }
+.county-popup-card button:hover { text-decoration: underline; }
+.place-card { position: relative; }
+.place-title-button::after { content: ""; position: absolute; inset: 0; z-index: 1; }
+.place-title-button:focus-visible::after { outline: 2px solid #357054; outline-offset: -3px; }
+.place-card .places-source[href], .place-card-buttons { position: relative; z-index: 2; }
