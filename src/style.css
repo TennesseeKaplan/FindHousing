@@ -153,3 +153,32 @@ h2 { font: 500 31px/1.1 Georgia, "Times New Roman", serif; letter-spacing: -.035
 .zip-field .bp6-input-group { width: 90px; }
 .live-error { margin-top: 10px; }
 .switch-demo.bp6-button { margin-top: 12px; }
+
+.card.bp6-card { position: relative; }
+.card-link::after { content: ""; position: absolute; inset: 0; border-radius: 11px; }
+.card-link:focus-visible::after { outline: 2px solid #578964; outline-offset: -3px; }
+.favorite.bp6-button { z-index: 1; }
+.housing-dialog.listing-dialog { width: min(94vw, 750px); }
+.listing-overview { display: grid; grid-template-columns: 1.65fr 1fr; gap: 18px; }
+.listing-visual { position: relative; min-height: 160px; background: #e7e7db; border-radius: 9px; overflow: hidden; }
+.listing-visual .detail-photo { margin: 0; height: 100%; aspect-ratio: 1.65; border-radius: 0; }
+.listing-summary { padding-block: 8px; }
+.listing-summary .price { font-size: 30px; margin: 8px 0 10px; }
+.listing-summary p, .shared-help { color: var(--muted); font-size: 13px; margin: 10px 0 0; }
+.facts-heading { margin: 18px 0 8px; font-size: 16px; }
+.listing-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+.listing-facts div { padding: 10px; border-bottom: 1px solid var(--line); }
+.listing-facts div:nth-last-child(-n+3) { border-bottom: 0; }
+.listing-facts dt { color: var(--muted); font-size: 12px; }
+.listing-facts dd { margin: 3px 0 0; font-weight: 650; }
+.listing-actions, .shared-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.listing-actions { margin-top: 16px; }
+.listing-actions + .bp6-callout { margin-top: 10px; }
+@media (max-width: 580px) {
+  .listing-overview { grid-template-columns: 1fr; gap: 8px; }
+  .listing-summary { padding-block: 0; }
+  .listing-dialog .dialog-body { padding: 12px; }
+}
+@media (max-width: 460px) {
+  .header .brand-name { display: none; }
+}

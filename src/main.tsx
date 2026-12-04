@@ -7,6 +7,7 @@ import { Icon } from './icons';
 import { listings, dollars } from './listings';
 import type { RentalListing } from './listings';
 import { RentalMap } from './RentalMap';
+import { useShortlist } from './shortlist';
 import './style.css';
 
 const saveKey = 'findhousing:saved-rentals';
@@ -25,7 +26,9 @@ function bedLabel(bedrooms: number | null) {
 }
 
 function App() {
-  const [view, setView] = useState<'explore' | 'saved'>('explore');
+  const shortlist = useShortlist();
+  const [view, setView] = useState<'explore' | 'saved' | 'shared'>(shortlist.hasInvite ? 'shared' : 'explore');
+  const [inviteCopied, setInviteCopied] = useState(false);
   const [mobileMap, setMobileMap] = useState(false);
   const [draft, setDraft] = useState('');
   const [query, setQuery] = useState('');
@@ -102,6 +105,7 @@ function App() {
 
   const results = useMemo(() => {
     const search = query.trim().toLowerCase();
+    if (view === 'shared') return listings.filter(listing => shortlist.ids?.includes(listing.id));
     const candidates = view === 'saved'
       ? [...new Map([...listings, ...Object.values(liveBatches).flat()].map(listing => [listing.id, listing])).values()]
       : activeZip ? liveBatches[activeZip] : listings;
@@ -117,7 +121,7 @@ function App() {
     if (sort === 'low') filtered.sort((a, b) => a.rent - b.rent);
     if (sort === 'high') filtered.sort((a, b) => b.rent - a.rent);
     return filtered;
-  }, [view, saved, query, budget, borough, beds, noFee, sort, activeZip, liveBatches]);
+  }, [view, saved, query, budget, borough, beds, noFee, sort, activeZip, liveBatches, shortlist.ids]);
 
   const activeSelection = results.some(listing => listing.id === selected) ? selected : null;
 
@@ -136,6 +140,7 @@ function App() {
   }
 
   function changeView(next: typeof view) {
+    if (next === 'shared') shortlist.refresh();
     setView(next);
     setSelected(null);
     setMobileMap(false);
@@ -148,10 +153,11 @@ function App() {
 
   return <>
     <header className="header">
-      <button className="brand" onClick={() => changeView('explore')}><span className="brand-icon"><Icon name="logo" size={23} /></span>FindHousing<span className="brand-dot">.</span></button>
+      <button className="brand" aria-label="FindHousing home" onClick={() => changeView('explore')}><span className="brand-icon"><Icon name="logo" size={23} /></span><span className="brand-name">FindHousing<span className="brand-dot">.</span></span></button>
       <nav aria-label="Main navigation">
         <Button variant="minimal" aria-current={view === 'explore' ? 'page' : undefined} onClick={() => changeView('explore')} icon="map-marker">NYC Rentals</Button>
         <Button variant="minimal" aria-current={view === 'saved' ? 'page' : undefined} onClick={() => changeView('saved')} icon="heart">Saved <span className="desktop-only">Properties</span>{saved.length > 0 && <span className="saved-count">{saved.length}</span>}</Button>
+        <Button variant="minimal" aria-current={view === 'shared' ? 'page' : undefined} onClick={() => changeView('shared')} icon="people">Shared</Button>
       </nav>
       <Button className="sources" variant="minimal" icon="layers" aria-label="Data Sources" onClick={() => setSources(true)}><span className="source-text">Data Sources</span></Button>
     </header>
@@ -160,7 +166,7 @@ function App() {
       <div className="intro">
         <div>
           <div className="location-label"><Icon name="pin" size={14} /> NEW YORK CITY, NY</div>
-          <h1>{view === 'explore' ? 'Find your NYC apartment.' : 'Saved properties'}</h1>
+          <h1>{view === 'explore' ? 'Find your NYC apartment.' : view === 'saved' ? 'Saved properties' : 'Shared shortlist'}</h1>
         </div>
         <Button className="demo-label" variant="minimal" icon="database" onClick={() => setSources(true)}>{activeZip ? `RentCast · ${activeZip}` : 'Demo listings'}</Button>
       </div>
@@ -187,12 +193,23 @@ function App() {
         <section className="results" aria-label="Rental results">
           <div className="results-heading">
             <div>
-              <h2>{view === 'explore' ? (borough || 'NYC rentals') : 'Your shortlist'}</h2>
-              <div className="result-count" aria-live="polite">{results.length} {results.length === 1 ? 'apartment' : 'apartments'}{view === 'saved' ? ' saved' : ' found'}</div>
+              <h2>{view === 'explore' ? (borough || 'NYC rentals') : view === 'saved' ? 'Your shortlist' : 'Shared apartments'}</h2>
+              <div className="result-count" aria-live="polite">{results.length} {results.length === 1 ? 'apartment' : 'apartments'}{view === 'explore' ? ' found' : ' saved'}</div>
             </div>
-            <label className="sort"><span>Sort by</span><HTMLSelect aria-label="Sort listings" value={sort} onChange={event => setSort(event.target.value)}><option value="featured">Featured</option><option value="low">Price · low to high</option><option value="high">Price · high to low</option></HTMLSelect></label>
+            {view === 'shared' ? shortlist.ids && <div className="shared-actions">
+              <Button variant="minimal" icon="refresh" aria-label="Refresh shared shortlist" onClick={shortlist.refresh} />
+              <Button variant="outlined" icon="link" text={inviteCopied ? 'Copied' : 'Copy invite'} onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(window.location.href);
+                  setInviteCopied(true);
+                } catch {
+                  setInviteCopied(false);
+                }
+              }} />
+            </div> : <label className="sort"><span>Sort by</span><HTMLSelect aria-label="Sort listings" value={sort} onChange={event => setSort(event.target.value)}><option value="featured">Featured</option><option value="low">Price · low to high</option><option value="high">Price · high to low</option></HTMLSelect></label>}
           </div>
           {storageFailed && <Callout className="storage-warning" intent="warning" role="status">Browser storage is unavailable. Saves last for this visit.</Callout>}
+          {view === 'shared' && shortlist.error && <Callout intent="warning" role="status">{shortlist.error}</Callout>}
           <div className="cards">
             {results.map(listing => <article key={listing.id} ref={node => { if (node) cardElements.current.set(listing.id, node); else cardElements.current.delete(listing.id); }}>
               <Card className={`card ${activeSelection === listing.id ? 'active-card' : ''}`}>
@@ -209,7 +226,14 @@ function App() {
                 </div>
               </Card>
             </article>)}
-            {results.length === 0 && <NonIdealState
+            {view === 'shared' && results.length === 0 && <NonIdealState
+              className="empty"
+              icon="people"
+              title={shortlist.ids ? 'The shared shortlist is empty' : shortlist.hasInvite && !shortlist.error ? 'Loading shared shortlist' : 'Open your shortlist invite'}
+              description={shortlist.ids ? 'Open a listing and choose Save to Shared.' : undefined}
+              action={shortlist.ids ? <Button className="primary" intent="primary" onClick={() => changeView('explore')} text="Explore rentals" /> : undefined}
+            />}
+            {view !== 'shared' && results.length === 0 && <NonIdealState
               className="empty"
               icon={view === 'saved' ? 'heart' : 'search'}
               title={view === 'saved' ? 'Your shortlist is empty' : 'No apartments match'}
@@ -221,15 +245,40 @@ function App() {
         <Button className="primary mobile-toggle" intent="primary" aria-pressed={mobileMap} onClick={() => setMobileMap(!mobileMap)} icon={mobileMap ? 'list' : 'map'} text={mobileMap ? 'Show list' : 'Show map'} />
       </div>
     </main>
-    <Dialog className="housing-dialog" isOpen={Boolean(details || sources)} onClose={closeDialog} title={details?.address ?? 'Data sources'}>
+    <Dialog className={`housing-dialog ${details ? 'listing-dialog' : ''}`} isOpen={Boolean(details || sources)} onClose={closeDialog} title={details?.address ?? 'Data sources'}>
       <DialogBody className="dialog-body">
         {details && <>
-          {details.photo && <img className="detail-photo" src={details.photo} alt="Illustrative apartment interior" />}
-          <div className="location-label">{[details.neighborhood, details.borough].filter(Boolean).join(' · ')}</div>
-          <div className="price">{dollars.format(details.rent)}<span> / mo</span></div>
-          <p>{bedLabel(details.bedrooms)} · {details.bathrooms === null ? 'Baths unavailable' : `${details.bathrooms} bath`} · {details.squareFeet ? `${details.squareFeet.toLocaleString('en-US')} sq ft` : 'Size unavailable'}{details.noFee ? ' · No broker fee' : ''}</p>
-          <p>{details.source === 'demo' ? 'Fictional demo listing. Photo is illustrative.' : 'Listing data from RentCast.'}</p>
-          <Button className="primary" intent="primary" icon="heart" onClick={() => toggleSaved(details.id)} text={saved.includes(details.id) ? 'Remove from saved' : 'Save apartment'} />
+          <div className="listing-overview">
+            <div className="listing-visual">
+              {details.photo
+                ? <img className="detail-photo" src={details.photo} alt="Illustrative apartment interior" />
+                : <div className="photo-placeholder"><Icon name="logo" size={38} /><span>Photo unavailable</span></div>}
+            </div>
+            <div className="listing-summary">
+              <div className="location-label">{[details.neighborhood, details.borough].filter(Boolean).join(' · ')}</div>
+              <div className="price">{dollars.format(details.rent)}<span> / mo</span></div>
+              <Tag minimal intent={details.source === 'demo' ? 'none' : 'primary'}>{details.source === 'demo' ? 'Demo listing' : 'RentCast'}</Tag>
+              {details.source === 'demo' && <p>The listing is fictional and the photo is illustrative.</p>}
+            </div>
+          </div>
+          <h3 className="facts-heading">Apartment details</h3>
+          <dl className="listing-facts">
+            <div><dt>Bedrooms</dt><dd>{details.bedrooms === null ? 'Unavailable' : details.bedrooms === 0 ? 'Studio' : details.bedrooms}</dd></div>
+            <div><dt>Bathrooms</dt><dd>{details.bathrooms ?? 'Unavailable'}</dd></div>
+            <div><dt>Interior size</dt><dd>{details.squareFeet ? `${details.squareFeet.toLocaleString('en-US')} sq ft` : 'Unavailable'}</dd></div>
+            <div><dt>Rent per sq ft</dt><dd>{details.squareFeet ? `$${(details.rent / details.squareFeet).toFixed(2)} / mo` : 'Unavailable'}</dd></div>
+            <div><dt>Broker fee</dt><dd>{details.noFee === true ? 'No fee' : details.noFee === false ? 'Fee applies' : 'Unavailable'}</dd></div>
+            <div><dt>Location</dt><dd>{details.coordinates ? <a href={`https://www.openstreetmap.org/?mlat=${details.coordinates[0]}&mlon=${details.coordinates[1]}#map=17/${details.coordinates.join('/')}`} target="_blank" rel="noreferrer">View on map</a> : 'Unavailable'}</dd></div>
+          </dl>
+          <div className="listing-actions">
+            {details.source === 'demo' && <Button className="primary" intent="primary" icon="people" disabled={!shortlist.ids || shortlist.pending}
+              onClick={() => void shortlist.toggle(details.id)}
+              text={shortlist.ids?.includes(details.id) ? 'Remove from Shared' : 'Save to Shared'} />}
+            <Button variant="outlined" icon="heart" onClick={() => toggleSaved(details.id)}
+              text={saved.includes(details.id) ? 'Remove from saved' : 'Save apartment'} />
+          </div>
+          {details.source === 'demo' && !shortlist.hasInvite && <p className="shared-help">Open your shortlist invite link to save this apartment to Shared.</p>}
+          {details.source === 'demo' && shortlist.error && <Callout intent="warning" role="status">{shortlist.error}</Callout>}
         </>}
         {sources && <>
           <p><strong>Demo listings.</strong> All apartment records are fictional. Interior photos from Unsplash illustrate the listings.</p>
