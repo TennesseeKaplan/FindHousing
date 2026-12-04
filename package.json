@@ -10,16 +10,18 @@
     "api": "node --env-file-if-exists=.env server/rentcast.mjs"
   },
   "dependencies": {
+    "@blueprintjs/core": "6.23.2",
     "leaflet": "^1.9.4",
     "leaflet.markercluster": "^1.5.3",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "modern-normalize": "3.0.1",
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
   },
   "devDependencies": {
     "@types/leaflet": "^1.9.23",
     "@types/leaflet.markercluster": "^1.5.6",
-    "@types/react": "^19.3.3",
-    "@types/react-dom": "^19.3.0",
+    "@types/react": "^18.3.32",
+    "@types/react-dom": "^18.3.7",
     "typescript": "^7.0.2",
     "vite": "^8.4.1"
   }

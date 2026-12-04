@@ -24,7 +24,7 @@ npm run preview
 
 Stop the development server before starting the preview on the same port. The build type-checks the React frontend and writes the static app to `dist/`.
 
-The frontend reads a normalized rental fixture in `src/listings.ts`. The [data source notes](docs/data-sources.md) record what the initial provider research found and what needs verification before connecting live listings.
+Blueprint supplies the search controls, listing cards, and dialogs. Leaflet renders the map. The frontend reads a normalized rental fixture in `src/listings.ts`. The [data source notes](docs/data-sources.md) record what the initial provider research found and what needs verification before connecting live listings.
 
 ## Fetch real NYC rentals locally
 
