@@ -1,1 +1,0 @@
-import{n as e,r as t}from"./index-DMhVsNJH.js";import{t as n}from"./paths-CTGVcCya.js";import{t as r}from"./paths-C0M7SE0I.js";function i(i,a){let o=t(i);return a===e.STANDARD?n[o]:r[o]}export{i as getIconPaths};
