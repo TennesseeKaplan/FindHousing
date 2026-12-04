@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Button, HTMLSelect, Switch } from '@blueprintjs/core';
-import { demographics, metricBreaks, metrics, nationalMedians, outlineWidths } from './data';
+import { crimeBreaks, crimeSource, demographics, metricBreaks, metrics, nationalMedians } from './data';
 import type { Demographic, Metric } from './data';
 import type { MapLayers } from './PlacesMap';
 
@@ -28,8 +28,9 @@ function LayerRow({ label, enabled, onChange, children }: {
   </div>;
 }
 
-export function MapLegend({ layers, onLayer, metric, onMetric, demographic, onDemographic, winner, onWinner }: {
+export function MapLegend({ layers, onLayer, metric, onMetric, demographic, onDemographic, winner, onWinner, region }: {
   layers: MapLayers;
+  region: string;
   onLayer: (layer: keyof MapLayers, enabled: boolean) => void;
   metric: Metric;
   onMetric: (metric: Metric) => void;
@@ -79,8 +80,9 @@ export function MapLegend({ layers, onLayer, metric, onMetric, demographic, onDe
             {Object.entries(metrics).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </HTMLSelect>
         </LayerRow>
+        <LayerRow label="Reported violent crime" enabled={layers.crime} onChange={enabled => onLayer('crime', enabled)} />
         <LayerRow label="Outdoor places" enabled={layers.outdoors} onChange={enabled => onLayer('outdoors', enabled)} />
-        <LayerRow label="Catholic churches" enabled={layers.churches} onChange={enabled => onLayer('churches', enabled)} />
+        <LayerRow label="Churches" enabled={layers.churches} onChange={enabled => onLayer('churches', enabled)} />
       </div>
     </aside>
 
@@ -100,14 +102,29 @@ export function MapLegend({ layers, onLayer, metric, onMetric, demographic, onDe
         {layers.metrics && <div className="map-key-outlines">
           <span>{metrics[metric]}</span>
           <small>U.S. median ${nationalMedians[metric].toLocaleString('en-US')}</small>
-          {[
-            `Under $${metricBreaks[metric][0].toLocaleString('en-US')}`,
-            `$${metricBreaks[metric][0].toLocaleString('en-US')}–$${(metricBreaks[metric][1] - 1).toLocaleString('en-US')}`,
-            `$${metricBreaks[metric][1].toLocaleString('en-US')} and up`,
-          ].map((label, index) => <span key={label}><i style={{ borderTopWidth: outlineWidths[index] }} />{label}</span>)}
+          {region === 'US' ? <small>Choose a state and zoom in.</small> : <>
+            <small>Denser dots show higher values at closer zoom.</small>
+            <small>Tier breaks at ${metricBreaks[metric][0].toLocaleString()} and ${metricBreaks[metric][1].toLocaleString()}</small>
+          </>}
+        </div>}
+        {layers.crime && <div className="map-key-outlines">
+          <span>Reported violent crime · 2025</span>
+          {region === 'US' ? <small>Choose a state to see county rates.</small> : <>
+            <small>Offenses per 100,000</small>
+            {[
+              `Under ${crimeBreaks[0]}`,
+              `${crimeBreaks[0]}–${crimeBreaks[1] - 1}`,
+              `${crimeBreaks[1]}–${crimeBreaks[2] - 1}`,
+              `${crimeBreaks[2]} and up`,
+            ].map((label, index) => <span key={label}>
+              <i className="crime-key-swatch" style={{ backgroundSize: `${[10, 8, 5, 3][index]}px ${[10, 8, 5, 3][index]}px` }} />{label}
+            </span>)}
+            <small>Blank means unavailable or coverage below 90%.</small>
+          </>}
+          <small><a href={crimeSource} target="_blank" rel="noreferrer">FBI UCR · Probative Growth</a></small>
         </div>}
         {layers.outdoors && <span><i className="key-outdoors">▲</i>Outdoor places · zoom in</span>}
-        {layers.churches && <span><i className="key-church">✚</i>Catholic churches · zoom in</span>}
+        {layers.churches && <span><i className="key-church">✚</i>Churches · zoom in</span>}
         {!Object.values(layers).some(Boolean) && <span><i className="key-base" />County boundaries</span>}
       </div>
     </aside>

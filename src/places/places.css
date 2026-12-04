@@ -206,5 +206,9 @@
 }
 
 .map-key-outlines > span { display: flex; gap: 6px; align-items: center; }
-.map-key-outlines i { width: 15px; border-top: solid #343a3b; }
+.map-key-outlines .crime-key-swatch { display: inline-block; width: 17px; height: 11px; background-image: linear-gradient(45deg, transparent 43%, #ad152c 45%, #ad152c 55%, transparent 57%), linear-gradient(-45deg, transparent 43%, #ad152c 45%, #ad152c 55%, transparent 57%); }
 .places-map-region { display: flex; align-items: center; gap: 8px; padding: 8px 12px; font-size: 12px; }
+
+.places-map-toolbar { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; }
+.county-search { padding: 8px 12px; }
+.county-search-results { display: grid; align-content: start; overflow-y: auto; max-height: 482px; padding: 0 8px 8px; }

@@ -83,7 +83,9 @@ export const points: { name: string; description: string; type: PoiType; icon: s
 
 export const nationalMedians: Record<Metric, number> = { home: 332700, rent: 1413, income: 80734 };
 export const metricBreaks: Record<Metric, [number, number]> = { home: [285000, 385000], rent: [1200, 1650], income: [69000, 93000] };
-export const outlineWidths = [0.8, 1.65, 2.85];
+export const crimeSource = 'https://doi.org/10.5281/zenodo.24011321';
+export const crimeBreaks = [200, 400, 700];
+export const minimumCrimeCoverage = 90;
 
 export function geographyLabel(geography: CountyProperties) {
   return geography.label ?? `${geography.name} County`;
@@ -109,6 +111,7 @@ export interface CountyProperties {
   name: string;
   label?: string;
   housing?: Partial<Record<Metric, number>>;
+  crime?: { rate: number; coverage: number };
   winner?: 'Republican' | 'Democratic';
   margin?: number;
   voteShares?: { republican: number; democratic: number };

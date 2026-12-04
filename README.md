@@ -1,6 +1,6 @@
 # FindHousing
 
-FindHousing is a local tool for finding and shortlisting NYC rentals. The first milestone uses 12 fictional listings across the five boroughs. A separate nationwide purchase search is planned.
+FindHousing has two apps. NYC Rentals lets invited users share a shortlist of New York City rentals. Explore Places compares housing and local conditions across U.S. counties.
 
 ## Run locally
 
@@ -25,7 +25,15 @@ npm run preview
 Stop the development server before starting the preview on the same port. The build type-checks the React frontend and writes the static app to `dist/`.
 
 Blueprint supplies the search controls, listing cards, and dialogs. Leaflet renders the map. The frontend reads a normalized rental fixture in `src/listings.ts`. The [data source notes](docs/data-sources.md) record what the initial provider research found and what needs verification before connecting live listings.
-The [Explore Places pilot](docs/explore-places.md) documents the West Coast map and how public data can replace its illustrative inputs.
+
+
+## Explore U.S. counties
+
+Open [Explore Places](https://tennesseekaplan.github.io/FindHousing/explore/) or visit [the local map](http://localhost:3000/explore/) after starting the dev server. Select a state on the map or search for a county in the side panel. **Reset to U.S.** returns to the country overview.
+
+Use **Layers** to show election results or demographics, housing and income dots, reported violent crime, outdoor places, or churches. The crime hatches show 2025 reported offenses per 100,000 residents served by reporting agencies. Counties with less than 90% reporting coverage have no crime hatch. Church locations come from the USGS 2021 archive. Check the linked search for current information.
+
+GitHub Pages serves state-sized map and point files from the repository. Explore Places needs no account, Supabase connection, or paid API. [Sources and rebuild instructions](docs/explore-places.md)
 
 ## Fetch real NYC rentals locally
 
