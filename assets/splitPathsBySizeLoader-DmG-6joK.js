@@ -1,2 +1,0 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./paths-DJU_NmJd.js","./index-_i0Xo-Y-.js","./index-Cs9f0fWA.css","./paths-B4XY9nZ6.js"])))=>i.map(i=>d[i]);
-import{n as e,r as t,t as n}from"./index-_i0Xo-Y-.js";var r=async(r,i)=>{let a=t(r),o;return o=i===e.STANDARD?await n(()=>import(`./paths-DJU_NmJd.js`).then(e=>e.t),__vite__mapDeps([0,1,2]),import.meta.url):await n(()=>import(`./paths-B4XY9nZ6.js`).then(e=>e.t),__vite__mapDeps([3,1,2]),import.meta.url),o[a]};export{r as splitPathsBySizeLoader};
