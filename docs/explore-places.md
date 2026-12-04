@@ -1,6 +1,6 @@
 # Explore Places
 
-Open [the West Coast pilot](https://tennesseekaplan.github.io/FindHousing/explore/) on GitHub Pages or run `npm run dev` and open `http://localhost:3000/explore/`. The pilot uses nine towns across Washington, Oregon, and California. Try **Try the coastal search** to apply a five-mile Pacific coast limit, a ten-mile Catholic church limit, a minimum of 500 county retail jobs, and a Republican county winner in 2024.
+Open [the West Coast pilot](https://tennesseekaplan.github.io/FindHousing/explore/) on GitHub Pages or run `npm run dev` and open `http://localhost:3000/explore/`. The pilot uses nine towns across Washington, Oregon, and California. Try **Try the coastal search** to apply a five-mile Pacific coast limit, a ten-mile Catholic church limit, and a Republican county winner in 2024.
 
 ## Data in the pilot
 
@@ -8,7 +8,7 @@ Open [the West Coast pilot](https://tennesseekaplan.github.io/FindHousing/explor
 - The 2024 presidential layer uses county returns from MIT Election Data and Science Lab via Election Data. It groups candidate votes by five-digit county FIPS, calculates the winning party margin against reported candidate votes, and leaves unmatched geography blank. [Election dataset](https://electiondata.dev/datasets/county-president/)
 - County age and race or Hispanic origin shares use the 2020–2024 ACS 5-year estimates. Age comes from B01001. Race and Hispanic origin come from the mutually exclusive B03002 groups. Hispanic or Latino includes people of any race. Other race labels are non-Hispanic. [ACS downloads](https://www.census.gov/programs-surveys/acs/data/summary-file.2024.html)
 - Housing and income use ACS B25077 (median owner-occupied home value), B25064 (median gross rent), and B19013 (median household income). The snapshot covers 3,144 county equivalents across the 50 states and DC and retains published margins of error. [ACS 2024 5-year table files](https://www2.census.gov/programs-surveys/acs/summary_file/2024/table-based-SF/data/5YRData/)
-- The nine pilot counties have 2025 QCEW annual average employment for private employers in the five listed sectors. Figures cover jobs by workplace county. Suppressed or absent sector counts appear as unavailable. [BLS QCEW downloads](https://www.bls.gov/cew/downloadable-data-files.htm)
+- The nine pilot counties have 2025 QCEW annual average employment for private employers across the published private industry sectors. Figures cover jobs by workplace county. Suppressed or absent sector counts appear as unavailable. [BLS QCEW downloads](https://www.bls.gov/cew/downloadable-data-files.htm)
 - Parish and outdoors markers and the distances used by the coastal search are illustrative.
 
 ## Connect real sources
@@ -34,3 +34,11 @@ Explore Places has its own HTML entry and frontend bundle under `/explore/`. NYC
 Pilot thumbnails are resized WebP copies of Wikimedia Commons files. Each card links to its original and shows the author and license. The license metadata in `src/places/photos.json` applies to the corresponding thumbnail in `public/place-photos`, including share-alike where specified.
 
 For broader coverage, use a curated place-to-photo lookup keyed by Census place GEOID and Wikidata item. Use the Wikidata image property as a candidate and verify the Commons license and subject before publishing a thumbnail. The browser serves thumbnails from the site and only loads cards as needed. Places without a verified image can render a text-only card. [Wikidata image property](https://www.wikidata.org/wiki/Property:P18) · [Commons reuse](https://commons.wikimedia.org/wiki/Commons:Reusing_content_outside_Wikimedia)
+
+## Walkability and local employment
+
+The pilot uses the EPA National Walkability Index for the census block group containing each town's map anchor. The build-time lookup queried layer 0 of the EPA Walkability Index map service with the anchor as a WGS84 point and requested `GEOID10,NatWalkInd`. The stored values are in `src/places/walkability.json`. Scores are relative, on a 1–20 scale, and describe the anchor's block group. [EPA walkability index and data](https://www.epa.gov/smartgrowth/smart-location-mapping#walkability)
+
+Place details summarize the three largest reported private industries in each pilot county. Expand **See employment by industry** for additional sectors and their share of private county jobs. Jobs counts are workplace estimates. The filters cover housing, place, geography, and county election results. Industry employment appears in the place details.
+
+Verified drive times, accessible destination entrances, and shared place notes still need separate data and application work.

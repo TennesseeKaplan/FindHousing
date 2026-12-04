@@ -4,10 +4,11 @@ import { Icon } from '../icons';
 import metricsUrl from './county-metrics.json?url';
 import countySnapshotUrl from './west-coast-counties.geojson?url';
 import { coastalSearch, demographics, emptySearch, industries, metrics, places } from './data';
-import type { CountyMetrics, CountyProperties, Demographic, Industry, Metric, MetricsSnapshot, Search } from './data';
+import type { CountyMetrics, CountyProperties, Demographic, Industry, Metric, Place, MetricsSnapshot, Search } from './data';
 import { PlacesMap } from './PlacesMap';
 import type { CountyCollection, MapFocus, MapLayers } from './PlacesMap';
 import { MapLegend } from './MapLegend';
+import walkabilityData from './walkability.json';
 import photoData from './photos.json';
 import './places.css';
 
@@ -17,9 +18,11 @@ const dollars = new Intl.NumberFormat('en-US', {
   maximumFractionDigits: 0,
 });
 
-const initialLayers: MapLayers = { election: true, metrics: true, outdoors: true, churches: false, industry: false, demographics: false };
+const initialLayers: MapLayers = { election: true, metrics: true, outdoors: true, churches: false, demographics: false };
 const photos: Record<string, { title: string; url: string; credit: string; license: string; licenseUrl: string }> = photoData;
 const censusSource = 'https://www.census.gov/programs-surveys/acs/data/summary-file.2024.html';
+const walkSource = 'https://www.epa.gov/smartgrowth/smart-location-mapping#walkability';
+const walkability: Record<string, { score: number; blockGroup: string }> = walkabilityData;
 const jobsSource = 'https://www.bls.gov/cew/downloadable-data-files.htm';
 
 function Source({ href, children }: { href: string; children: string }) {
@@ -50,10 +53,11 @@ export function ExplorePlaces() {
   const [draft, setDraft] = useState<Search>(emptySearch);
   const [search, setSearch] = useState<Search>(emptySearch);
   const [layers, setLayers] = useState(initialLayers);
-  const [demographic, setDemographic] = useState<Demographic>('age65');
+  const [demographic, setDemographic] = useState<Demographic>('white');
   const [metric, setMetric] = useState<Metric>('home');
   const [winner, setWinner] = useState('');
-  const [mappedIndustry, setMappedIndustry] = useState<Industry>('retail');
+  const [sort, setSort] = useState('default');
+  const [mobileView, setMobileView] = useState<'map' | 'results'>('map');
   const [activeCountyId, setActiveCountyId] = useState<string | null>(null);
   const [focus, setFocus] = useState<MapFocus>({ type: 'overview' });
   const [selected, setSelected] = useState<string | null>(null);
@@ -83,23 +87,58 @@ export function ExplorePlaces() {
     (!next.state || place.state === next.state) &&
     (!next.coast || place.coastMiles <= Number(next.coast)) &&
     (!next.church || place.parishMiles <= Number(next.church)) &&
-    (!next.jobs || (snapshot?.counties[place.countyId]?.privateJobs?.[next.industry] ?? -1) >= Number(next.jobs)) &&
     (!next.lean || countyIndex.get(place.countyId)?.winner === next.lean) &&
-    (!next.rent || (snapshot?.counties[place.countyId]?.housing.rent?.estimate ?? Infinity) <= Number(next.rent))
+    (!next.rent || (snapshot?.counties[place.countyId]?.housing.rent?.estimate ?? Infinity) <= Number(next.rent)) &&
+    (!next.home || (snapshot?.counties[place.countyId]?.housing.home?.estimate ?? Infinity) <= Number(next.home))
     );
   }
 
-  const found = matchingPlaces(search);
+  function orderedPlaces(next: Search, order: string) {
+    const results = matchingPlaces(next);
+    if (order === 'walkability') return results.sort((a, b) =>
+      (walkability[b.id]?.score ?? 0) - (walkability[a.id]?.score ?? 0));
+    if (order === 'rent' || order === 'home') return results.sort((a, b) =>
+      (snapshot?.counties[a.countyId]?.housing[order]?.estimate ?? Infinity) -
+      (snapshot?.counties[b.countyId]?.housing[order]?.estimate ?? Infinity));
+    return results;
+  }
+
+  function changeLayer(layer: keyof MapLayers, enabled: boolean) {
+    setLayers(current => ({
+      ...current,
+      [layer]: enabled,
+      ...(enabled && layer === 'election' ? { demographics: false } : {}),
+      ...(enabled && layer === 'demographics' ? { election: false } : {}),
+    }));
+  }
+
+  function matchReasons(place: Place) {
+    const county = snapshot?.counties[place.countyId];
+    const reasons = [];
+    if (search.rent) reasons.push(`${formatMoney(county?.housing.rent?.estimate)} median rent`);
+    if (search.home) reasons.push(`${formatMoney(county?.housing.home?.estimate)} median home value`);
+    if (search.coast) reasons.push(`${place.coastMiles} mi to coast (sample)`);
+    if (search.church) reasons.push(`${place.parishMiles} mi to church (sample)`);
+    if (search.lean) reasons.push(`${search.lean} won in 2024`);
+    return reasons;
+  }
+
+  const found = orderedPlaces(search, sort);
   const detail = places.find(place => place.id === selected);
   const detailCounty = countyIndex.get(detail?.countyId ?? (selected?.startsWith('county:') ? selected.slice(7) : ''));
   const detailMetrics = detailCounty ? snapshot?.counties[detailCounty.id] : undefined;
+  const localJobs = detailMetrics?.privateJobs;
+  const leadingIndustries = (Object.entries(industries) as [Industry, string][])
+    .filter(([key]) => (localJobs?.[key] ?? 0) > 0)
+    .sort(([a], [b]) => (localJobs?.[b] ?? 0) - (localJobs?.[a] ?? 0))
+    .slice(0, 3);
   const activeCounty = countyIndex.get(activeCountyId ?? '');
   const activeTown = found.find(place => place.countyId === activeCountyId);
   const resultIndex = found.findIndex(place => place.countyId === activeCountyId);
   const countyOnly = singleResult && activeCounty && !activeTown;
   const visiblePlaces = singleResult ? (activeTown ? [activeTown] : []) : found;
   const comparison = places.filter(place => compared.includes(place.id));
-  const filtersActive = Boolean(search.state || search.coast || search.church || search.jobs || search.lean || search.rent);
+  const filtersActive = Boolean(search.state || search.coast || search.church || search.home || search.lean || search.rent);
 
   function field<K extends keyof Search>(key: K, value: Search[K]) {
     setDraft(previous => ({ ...previous, [key]: value }));
@@ -112,13 +151,11 @@ export function ExplorePlaces() {
     setSingleResult(false);
     const reset = next === emptySearch;
     setFocus({ type: reset ? 'overview' : 'results' });
-    setActiveCountyId(reset ? null : matchingPlaces(next)[0]?.countyId ?? null);
-    setMappedIndustry(next.industry);
+    setActiveCountyId(reset ? null : orderedPlaces(next, sort)[0]?.countyId ?? null);
     setWinner('');
-    if (next.church || next.jobs || next.lean) setLayers(current => ({
-      ...current, churches: current.churches || Boolean(next.church),
-      industry: current.industry || Boolean(next.jobs), election: current.election || Boolean(next.lean),
-    }));
+    if (next.church) changeLayer('churches', true);
+    if (next.lean) changeLayer('election', true);
+    if (!reset) setMobileView('results');
   }
 
   function selectCounty(county: CountyProperties, popup: Extract<MapFocus, { type: 'county' }>['popup']) {
@@ -155,34 +192,34 @@ export function ExplorePlaces() {
           <label>Region<HTMLSelect value={draft.state} onChange={e => field('state', e.currentTarget.value)}>
             <option value="">All three states</option><option value="WA">Washington</option><option value="OR">Oregon</option><option value="CA">California</option>
           </HTMLSelect></label>
-          <label>Pacific coast<InputGroup type="number" min="0" step="any" placeholder="Max miles" value={draft.coast} onChange={e => field('coast', e.currentTarget.value)} /></label>
-          <label>Catholic church<InputGroup type="number" min="0" step="any" placeholder="Max miles" value={draft.church} onChange={e => field('church', e.currentTarget.value)} /></label>
-          <label>Industry<HTMLSelect value={draft.industry} onChange={e => field('industry', e.currentTarget.value as Industry)}>
-            {Object.entries(industries).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-          </HTMLSelect></label>
-          <label>Minimum local jobs<InputGroup type="number" min="0" step="1" placeholder="Minimum" value={draft.jobs} onChange={e => field('jobs', e.currentTarget.value)} /></label>
+          <label>Pacific coast · sample miles<InputGroup type="number" min="0" step="any" placeholder="Max miles" value={draft.coast} onChange={e => field('coast', e.currentTarget.value)} /></label>
+          <label>Catholic church · sample miles<InputGroup type="number" min="0" step="any" placeholder="Max miles" value={draft.church} onChange={e => field('church', e.currentTarget.value)} /></label>
           <label>2024 county winner<HTMLSelect value={draft.lean} onChange={e => field('lean', e.currentTarget.value)}>
             <option value="">Either party</option><option>Republican</option><option>Democratic</option>
           </HTMLSelect></label>
+          <label>Median home value<InputGroup type="number" min="0" step="any" placeholder="Max dollars" value={draft.home} onChange={e => field('home', e.currentTarget.value)} /></label>
           <label>County gross rent<InputGroup type="number" min="0" step="any" placeholder="Max dollars" value={draft.rent} onChange={e => field('rent', e.currentTarget.value)} /></label>
         </div>
         <div className="places-filter-actions">
           <Button type="button" variant="minimal" icon="selection" text="Try the coastal search" disabled={!counties || !snapshot} onClick={() => apply(coastalSearch)} />
           {filtersActive && <Button type="button" variant="minimal" text="Clear filters" onClick={() => apply(emptySearch)} />}
-          <Button type="submit" className="primary" intent="primary" icon="search" text="Find places" disabled={(Boolean(draft.lean) && !counties) || (Boolean(draft.jobs || draft.rent) && !snapshot)} />
+          <Button type="submit" className="primary" intent="primary" icon="search" text="Find places" disabled={(Boolean(draft.lean) && !counties) || (Boolean(draft.home || draft.rent) && !snapshot)} />
         </div>
       </form>
 
-      <div className="places-workspace">
+      <div className="places-view-switch" role="group" aria-label="Explore Places view">
+        <Button variant="minimal" icon="map" text="Map" aria-pressed={mobileView === 'map'} onClick={() => setMobileView('map')} />
+        <Button variant="minimal" icon="list" text={`Results (${found.length})`} aria-pressed={mobileView === 'results'} onClick={() => setMobileView('results')} />
+      </div>
+      <div className="places-workspace" data-mobile-view={mobileView}>
         <section className="places-map-panel" aria-label="Map and layers">
           {mapError && <Callout intent="warning">County boundaries or statistics could not be loaded.</Callout>}
           <div className="places-map-frame">
             <PlacesMap counties={counties} snapshot={snapshot} matches={found} layers={layers} metric={metric}
-              demographic={demographic} industry={mappedIndustry} winner={winner} selected={activeCountyId} focus={focus} onSelect={selectCounty} onDetails={showCountyDetails} />
-            <MapLegend layers={layers} onLayer={(layer, enabled) => setLayers(current => ({ ...current, [layer]: enabled }))}
-              onOutdoors={enabled => setLayers(current => ({ ...current, outdoors: enabled, churches: enabled }))}
+              demographic={demographic} winner={winner} selected={activeCountyId} focus={focus} mobileView={mobileView} onSelect={selectCounty} onDetails={showCountyDetails} />
+            <MapLegend layers={layers} onLayer={changeLayer}
               metric={metric} onMetric={setMetric} demographic={demographic} onDemographic={setDemographic}
-              industry={mappedIndustry} onIndustry={setMappedIndustry} winner={winner} onWinner={setWinner} />
+              winner={winner} onWinner={setWinner} />
             {activeCounty && <div className="map-selection-label">{activeCounty.name} County</div>}
             <Button className="map-fit-button" icon="zoom-to-fit" small text={filtersActive && found.length ? 'Fit results' : 'Reset map'}
               onClick={() => setFocus({ type: filtersActive && found.length ? 'results' : 'overview' })} />
@@ -194,6 +231,16 @@ export function ExplorePlaces() {
             <div><h2>Places to explore</h2><span role="status">{found.length} {found.length === 1 ? 'town' : 'towns'}{filtersActive ? ' match' : ' in the pilot'}</span></div>
             <Button variant="outlined" icon="comparison" text={`Compare (${compared.length})`} disabled={compared.length < 2} onClick={() => setCompareOpen(true)} />
           </div>
+          {found.length > 1 && !singleResult && <label className="result-order">Sort by
+            <HTMLSelect aria-label="Sort places" value={sort} onChange={event => {
+              const order = event.currentTarget.value;
+              setSort(order);
+              if (filtersActive) setActiveCountyId(orderedPlaces(search, order)[0]?.countyId ?? null);
+            }}>
+              <option value="default">Pilot order</option><option value="rent">Lowest median rent</option>
+              <option value="home">Lowest median home value</option><option value="walkability">Most walkable town centers</option>
+            </HTMLSelect>
+          </label>}
           {found.length > 0 && <div className="results-stepper">
             <Button variant="minimal" small icon="chevron-left" aria-label="Previous place" disabled={resultIndex < 1} onClick={() => selectResult(resultIndex - 1)} />
             <span aria-live="polite">{activeTown ? `${resultIndex + 1} of ${found.length} · ${activeTown.name}` : 'Browse results'}</span>
@@ -210,7 +257,7 @@ export function ExplorePlaces() {
             {visiblePlaces.map(place => {
               const county = countyIndex.get(place.countyId);
               const observed = snapshot?.counties[place.countyId];
-              const jobs = observed?.privateJobs?.[search.industry];
+              const reasons = matchReasons(place);
               const inCompare = compared.includes(place.id);
               const photo = photos[place.id];
               const active = place.countyId === activeCountyId;
@@ -224,15 +271,14 @@ export function ExplorePlaces() {
                 <Facts county={observed} />
                 <Source href={censusSource}>ACS ’20–’24</Source>
                 <div className="place-card-actions">
-                  <span>{filtersActive && search.jobs ? <>
-                    {industries[search.industry]} · {jobs?.toLocaleString('en-US') ?? 'Unavailable'} jobs <Source href={jobsSource}>BLS ’25</Source>
-                  </> : `Catholic church · ${place.parishMiles} mi`}</span>
+                  <span className="places-walkability">Walkability <strong>{walkability[place.id]?.score.toFixed(1) ?? '—'}/20</strong> <Source href={walkSource}>EPA</Source></span>
                   <div className="place-card-buttons">
                   {singleResult && <Button variant="minimal" small text="Details" onClick={() => setSelected(place.id)} />}
                   <Button variant="minimal" small icon={inCompare ? 'tick' : 'plus'} aria-pressed={inCompare} disabled={!inCompare && compared.length >= 3}
                     aria-label={`${inCompare ? 'Remove' : 'Compare'} ${place.name}`} onClick={() => setCompared(current => inCompare ? current.filter(id => id !== place.id) : [...current, place.id])} />
                   </div>
                 </div>
+                {reasons.length > 0 && <p className="place-match-reasons"><strong>Matched</strong> {reasons.join(' · ')}</p>}
                 {photo && <a className="places-source photo-source" href={photo.url} target="_blank" rel="noreferrer"
                   title="Original photograph and license · resized and cropped">© {photo.credit} · {photo.license}</a>}
                 </div>
@@ -242,7 +288,7 @@ export function ExplorePlaces() {
           </div>
         </section>
       </div>
-      <p className="places-footnote">County housing and income use ACS 2020–2024 estimates. Jobs are BLS 2025 annual averages for private employers. Points of interest and distances are illustrative.</p>
+      <p className="places-footnote">County housing and income use ACS 2020–2024 estimates. Walkability is the EPA index for the block group around each town point. Points of interest and distances are illustrative.</p>
     </main>
 
     <Dialog className="place-dialog" isOpen={Boolean(detailCounty)} onClose={() => setSelected(null)}
@@ -251,8 +297,17 @@ export function ExplorePlaces() {
         {detail && <p className="place-detail-context">{detailCounty.name} County · {detail.coastMiles} mi to the Pacific coast · {detail.parishMiles} mi to {detail.parish} <span className="places-source">Sample distances</span></p>}
         <h3>Housing and income <Source href={censusSource}>ACS ’20–’24</Source></h3>
         <Facts county={detailMetrics} showMargins />
-        <h3>Local jobs by industry <Source href={jobsSource}>BLS ’25</Source></h3>
-        <p className="place-detail-context">Jobs at private employers in {detailCounty.name} County.</p>
+        {detail && walkability[detail.id] && <>
+          <h3>Town-center walkability <Source href={walkSource}>EPA 2021</Source></h3>
+          <p className="place-detail-context"><strong>{walkability[detail.id].score.toFixed(1)} / 20</strong> · EPA National Walkability Index for block group {walkability[detail.id].blockGroup}.</p>
+        </>}
+        <h3>Local economy <Source href={jobsSource}>BLS ’25</Source></h3>
+        {leadingIndustries.length ? <p className="place-detail-context">
+          The largest reported private industries in {detailCounty.name} County are {new Intl.ListFormat('en-US').format(leadingIndustries.map(([, label]) => label.toLowerCase()))}.
+        </p> : <p className="place-detail-context">County industry data is unavailable in this snapshot.</p>}
+        {localJobs && <details className="place-economy-details">
+        <summary>See employment by industry</summary>
+        <p className="place-detail-context">Workplace jobs at private employers. Share is the percentage of all private jobs in the county.</p>
         <div className="place-jobs-heading" aria-hidden="true"><span>Industry</span><span>Jobs</span><span>Share</span></div>
         <dl className="place-jobs">
           {Object.entries(industries).map(([id, label]) => {
@@ -263,6 +318,7 @@ export function ExplorePlaces() {
               <dd className="job-share" aria-label={share === undefined ? 'Share unavailable' : `${share.toFixed(1)}% of private jobs`}>{share === undefined ? '—' : `${share.toFixed(1)}%`}</dd></div>;
           })}
         </dl>
+        </details>}
         <h3>County demographics <Source href={censusSource}>ACS ’20–’24</Source></h3>
         <dl className="place-facts">
           {Object.entries(demographics).map(([id, label]) => {
@@ -280,7 +336,7 @@ export function ExplorePlaces() {
           {(Object.keys(metrics) as Metric[]).map(id => <tr key={id}><th scope="row">{metrics[id]}</th>{comparison.map(place => <td key={place.id}>{formatMoney(snapshot?.counties[place.countyId]?.housing[id]?.estimate)}</td>)}</tr>)}
           <tr><th scope="row">Pacific coast</th>{comparison.map(place => <td key={place.id}>{place.coastMiles} mi</td>)}</tr>
           <tr><th scope="row">Catholic church</th>{comparison.map(place => <td key={place.id}>{place.parishMiles} mi</td>)}</tr>
-          <tr><th scope="row">{industries[search.industry]} jobs (private)</th>{comparison.map(place => <td key={place.id}>{snapshot?.counties[place.countyId]?.privateJobs?.[search.industry]?.toLocaleString('en-US') ?? 'Unavailable'}</td>)}</tr>
+          <tr><th scope="row">Town-center walkability</th>{comparison.map(place => <td key={place.id}>{walkability[place.id] ? `${walkability[place.id].score.toFixed(1)} / 20` : 'Unavailable'}</td>)}</tr>
           <tr><th scope="row">2024 county winner</th>{comparison.map(place => <td key={place.id}>{countyIndex.get(place.countyId)?.winner ?? 'Unavailable'}</td>)}</tr>
         </tbody>
       </table></div></DialogBody>

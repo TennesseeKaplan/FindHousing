@@ -1,0 +1,38 @@
+{
+  "brookings": {
+    "score": 16.333333333333336,
+    "blockGroup": "410159503023"
+  },
+  "coos-bay": {
+    "score": 14.666666666666666,
+    "blockGroup": "410110007004"
+  },
+  "crescent-city": {
+    "score": 18.333333333333336,
+    "blockGroup": "060150001011"
+  },
+  "eureka": {
+    "score": 18,
+    "blockGroup": "060230005001"
+  },
+  "fort-bragg": {
+    "score": 19.666666666666668,
+    "blockGroup": "060450104003"
+  },
+  "newport": {
+    "score": 18.666666666666668,
+    "blockGroup": "410419510002"
+  },
+  "astoria": {
+    "score": 17.666666666666664,
+    "blockGroup": "410079502002"
+  },
+  "aberdeen": {
+    "score": 18.833333333333332,
+    "blockGroup": "530270010004"
+  },
+  "port-angeles": {
+    "score": 17.333333333333332,
+    "blockGroup": "530090010001"
+  }
+}

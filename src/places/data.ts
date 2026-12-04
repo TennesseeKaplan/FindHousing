@@ -3,7 +3,21 @@ export const industries = {
   healthcare: 'Health care',
   manufacturing: 'Manufacturing',
   hospitality: 'Hospitality',
-  mining: 'Mining',
+  mining: 'Mining, oil and gas',
+  agriculture: 'Agriculture, forestry and fishing',
+  utilities: 'Utilities',
+  construction: 'Construction',
+  wholesale: 'Wholesale trade',
+  transportation: 'Transportation and warehousing',
+  information: 'Information and media',
+  finance: 'Finance and insurance',
+  realEstate: 'Real estate and rental services',
+  professional: 'Professional and technical services',
+  management: 'Company management',
+  administrative: 'Administrative and support services',
+  education: 'Educational services',
+  arts: 'Arts, entertainment and recreation',
+  otherServices: 'Other services',
 } as const;
 
 export type Industry = keyof typeof industries;
@@ -94,16 +108,15 @@ export interface Search {
   state: string;
   coast: string;
   church: string;
-  industry: Industry;
-  jobs: string;
+  home: string;
   lean: string;
   rent: string;
 }
 
 export const emptySearch: Search = {
-  state: '', coast: '', church: '', industry: 'retail', jobs: '', lean: '', rent: '',
+  state: '', coast: '', church: '', home: '', lean: '', rent: '',
 };
 
 export const coastalSearch: Search = {
-  ...emptySearch, coast: '5', church: '10', jobs: '500', lean: 'Republican',
+  ...emptySearch, coast: '5', church: '10', lean: 'Republican',
 };

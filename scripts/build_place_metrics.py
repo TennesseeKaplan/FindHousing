@@ -14,6 +14,20 @@ INDUSTRIES = {
     "manufacturing": "31-33",
     "hospitality": "72",
     "mining": "21",
+    "agriculture": "11",
+    "utilities": "22",
+    "construction": "23",
+    "wholesale": "42",
+    "transportation": "48-49",
+    "information": "51",
+    "finance": "52",
+    "realEstate": "53",
+    "professional": "54",
+    "management": "55",
+    "administrative": "56",
+    "education": "61",
+    "arts": "71",
+    "otherServices": "81",
 }
 US_STATES_AND_DC = set(
     "01 02 04 05 06 08 09 10 11 12 13 15 16 17 18 19 20 21 22 23 24 25 26 "
