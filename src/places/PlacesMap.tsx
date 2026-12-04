@@ -21,7 +21,21 @@ export type MapFocus = { type: 'overview' } | { type: 'county'; id: string; popu
 const nationalBounds = L.latLngBounds([24.4, -125], [49.4, -66.8]);
 type MapPoint = [name: string, category: string, latitude: number, longitude: number];
 
-export function PlacesMap({ counties, snapshot, layers, metric, demographic, winner, selected, focus, mobileView, region, onState, onSelect, onDetails }: {
+function pointDetails([name, category]: MapPoint, region: string) {
+  const fragment = document.createDocumentFragment();
+  const description = document.createElement('p');
+  const archived = ['Church', 'Park', 'Trail'].includes(category);
+  description.textContent = `${category} listed by USGS in ${region}.${archived ? ' Archival location, last updated in 2021.' : ''}`;
+  const link = document.createElement('a');
+  link.href = `https://www.google.com/search?${new URLSearchParams({ q: `${name} ${region}` })}`;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.textContent = 'Search on Google';
+  fragment.append(description, link);
+  return fragment;
+}
+
+export function PlacesMap({ counties, snapshot, layers, metric, demographic, winner, selected, focus, mobileView, region, onState, onSelect, onDetails, mobile, onZoom }: {
   counties: CountyCollection | null;
   snapshot: MetricsSnapshot | null;
   layers: MapLayers;
@@ -31,6 +45,8 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, win
   selected: string | null;
   focus: MapFocus;
   mobileView: 'map' | 'results';
+  mobile: boolean;
+  onZoom: (zoom: number) => void;
   region: string;
   onState: (id: string) => void;
   onSelect: (county: CountyProperties, position: L.LatLng) => void;
@@ -42,14 +58,22 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, win
   const select = useRef(onSelect);
   const selectState = useRef(onState);
   const lastFocus = useRef<MapFocus | null>(null);
+  const pointCache = useRef(new Map<string, Promise<MapPoint[]>>());
 
   useEffect(() => { select.current = onSelect; selectState.current = onState; }, [onSelect, onState]);
 
   useEffect(() => {
     if (!container.current) return;
     const instance = L.map(container.current, {
-      scrollWheelZoom: false, zoomControl: false, zoomSnap: 0.25, minZoom: 2, maxZoom: 12,
+      scrollWheelZoom: false, zoomControl: false, zoomSnap: 0.25, minZoom: 2, maxZoom: 15,
     }).fitBounds(nationalBounds, { padding: [12, 18] });
+    L.tileLayer('https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}', {
+      attribution: '<a href="https://www.usgs.gov/programs/national-geospatial-program/national-map">USGS The National Map</a>',
+      className: 'terrain-basemap', maxNativeZoom: 16, maxZoom: 15, updateWhenIdle: true, keepBuffer: 1,
+    }).addTo(instance);
+    const reportZoom = () => onZoom(instance.getZoom());
+    instance.on('zoomend', reportZoom);
+    reportZoom();
     for (const [pane, order] of [['housingDots', 410], ['crimeHatch', 420]] as const) {
       const overlay = instance.createPane(pane);
       overlay.style.zIndex = String(order);
@@ -64,7 +88,7 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, win
     const observer = new ResizeObserver(() => instance.invalidateSize({ pan: false }));
     observer.observe(container.current);
     return () => { observer.disconnect(); instance.remove(); map.current = null; };
-  }, []);
+  }, [onZoom]);
 
   useEffect(() => {
     const instance = map.current;
@@ -118,7 +142,7 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, win
         color: isSelected ? '#1b422f' : '#f5faf3',
         weight: isSelected ? 3.5 : 0.85,
         fillColor: useElection ? electionColor : share !== undefined ? `color-mix(in srgb, #faf2df ${share}%, #805031)` : '#a8bc9c',
-        fillOpacity: isSelected ? 1 : useElection ? 0.45 + (county.margin ?? 0) * 0.38 : 0.93,
+        fillOpacity: isSelected ? 0.42 : useElection ? 0.29 + (county.margin ?? 0) * 0.22 : share !== undefined ? 0.42 : 0.13,
       });
       const element = path.getElement();
       element?.classList.toggle('county-selected', isSelected);
@@ -143,16 +167,16 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, win
     instance.closePopup();
     if (focus.type === 'county') {
       const bounds = countyPaths.current.get(focus.id)?.getBounds();
-      if (bounds?.isValid()) instance.fitBounds(bounds, { maxZoom: 9, padding: [34, 44], animate: true });
+      if (bounds?.isValid()) instance.fitBounds(bounds, { maxZoom: 9, padding: mobile ? [19, 27] : [34, 44], animate: true });
     } else {
       const bounds = region === 'US' ? nationalBounds : L.featureGroup([...countyPaths.current.values()]).getBounds();
       if (bounds.isValid()) instance.fitBounds(bounds, { padding: [20, 28], maxZoom: 9, animate: true });
     }
-  }, [counties, focus, mobileView, region]);
+  }, [counties, focus, mobile, mobileView, region]);
 
   useEffect(() => {
     const instance = map.current;
-    if (!instance || focus.type !== 'county' || !focus.popup || !counties) return;
+    if (!instance || mobile || focus.type !== 'county' || !focus.popup || !counties) return;
     const county = counties.features.find(feature => feature.properties.id === focus.id)?.properties;
     if (!county) return;
 
@@ -202,7 +226,7 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, win
       .setContent(card)
       .openOn(instance);
     return () => { popup.remove(); };
-  }, [counties, focus, snapshot, onDetails]);
+  }, [counties, focus, mobile, snapshot, onDetails]);
 
   useEffect(() => {
     const instance = map.current;
@@ -271,66 +295,95 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, win
   useEffect(() => {
     const instance = map.current;
     if (!instance || region === 'US' || (!layers.outdoors && !layers.churches)) return;
-    const controller = new AbortController();
     const markers = L.layerGroup().addTo(instance);
-    let points: MapPoint[] = [];
+    const cache = pointCache.current;
+    let disposed = false;
+    let requested = false;
+    let points: MapPoint[] | null = null;
     let openPoint: L.Marker | null = null;
 
     function showPoints() {
-      if (!instance) return;
+      if (!instance || disposed) return;
       for (const marker of markers.getLayers()) {
         if (marker !== openPoint || instance.getZoom() < 7) markers.removeLayer(marker);
       }
       if (instance.getZoom() < 7) return;
+      if (!points) {
+        if (requested) return;
+        requested = true;
+        let pending = cache.get(region);
+        if (!pending) {
+          pending = fetch(`./place-points/${region}.json`).then(response => {
+            if (!response.ok) throw new Error('Could not load points of interest');
+            return response.json() as Promise<MapPoint[]>;
+          }).catch(error => { cache.delete(region); throw error; });
+          cache.set(region, pending);
+        }
+        pending.then(entries => { points = entries; showPoints(); }).catch(() => { requested = false; });
+        return;
+      }
       const bounds = instance.getBounds();
-      const occupied = new Set<string>();
-      for (const [name, category, lat, lng] of points) {
+      const cells = new Map<string, MapPoint[]>();
+      const size = mobile ? 54 : 38;
+      for (const point of points) {
+        const [, category, lat, lng] = point;
         const church = category === 'Church';
         if ((church ? !layers.churches : !layers.outdoors) || !bounds.contains([lat, lng])) continue;
         const pixel = instance.latLngToContainerPoint([lat, lng]);
-        const cell = `${Math.floor(pixel.x / 38)}:${Math.floor(pixel.y / 38)}:${church}`;
-        if (occupied.has(cell)) continue;
-        occupied.add(cell);
-        if (openPoint?.getLatLng().equals([lat, lng])) continue;
+        const cell = `${Math.floor(pixel.x / size)}:${Math.floor(pixel.y / size)}${mobile ? '' : `:${church}`}`;
+        const existing = cells.get(cell);
+        if (existing) {
+          if (mobile) existing.push(point);
+        } else if (cells.size < 160) cells.set(cell, [point]);
+      }
 
-        const description = document.createElement('p');
-        description.textContent = `${category} listed by USGS in ${region}.${['Church', 'Park', 'Trail'].includes(category) ? ' Archival location, last updated in 2021.' : ''}`;
+      for (const group of cells.values()) {
+        const [name, category, lat, lng] = group[0];
+        if (openPoint?.getLatLng().equals([lat, lng])) continue;
+        const church = category === 'Church';
+        const nearby = group.length > 1;
+        const title = nearby ? `${group.length} nearby places` : name;
         const heading = document.createElement('strong');
-        heading.textContent = name;
+        heading.textContent = title;
         const preview = document.createElement('span');
-        preview.textContent = name;
+        preview.textContent = title;
         const details = document.createElement('div');
-        const link = document.createElement('a');
-        link.href = `https://www.google.com/search?${new URLSearchParams({ q: `${name} ${region}` })}`;
-        link.target = '_blank';
-        link.rel = 'noopener noreferrer';
-        link.textContent = 'Search on Google';
-        details.append(heading, description, link);
-        const icon = church ? '+' : ['Lake', 'Beach', 'Falls', 'Bay', 'Reservoir'].includes(category) ? '≈' : '▲';
+        details.append(heading);
+        if (nearby) {
+          const list = document.createElement('div');
+          list.className = 'poi-nearby-list';
+          for (const point of group) {
+            const item = document.createElement('details');
+            const summary = document.createElement('summary');
+            summary.textContent = point[0];
+            item.append(summary, pointDetails(point, region));
+            list.append(item);
+          }
+          details.append(list);
+        } else details.append(pointDetails(group[0], region));
+        const glyph = document.createElement('span');
+        glyph.textContent = nearby ? String(group.length) : church ? '+' : ['Lake', 'Beach', 'Falls', 'Bay', 'Reservoir'].includes(category) ? '≈' : '▲';
+        const targetSize = mobile ? 44 : 16;
         const marker = L.marker([lat, lng], {
-          alt: name,
-          icon: L.divIcon({ className: `place-poi${church ? ' church-poi' : ''}`, html: icon, iconSize: [14, 14] }),
-        }).bindTooltip(preview, { direction: 'top', offset: [0, -7], className: 'poi-tooltip' })
-          .bindPopup(details, { offset: [0, -5], maxWidth: 250, className: 'poi-popup' })
+          alt: title,
+          icon: L.divIcon({ className: `place-poi${church && !nearby ? ' church-poi' : ''}${nearby ? ' grouped-poi' : ''}`,
+            html: glyph, iconSize: [targetSize, targetSize] }),
+        }).bindTooltip(preview, { direction: 'top', offset: [0, -9], className: 'poi-tooltip' })
+          .bindPopup(details, { offset: [0, -8], maxWidth: 250, className: 'poi-popup' })
           .on('popupopen', () => { openPoint = marker; marker.closeTooltip(); })
           .on('popupclose', () => { if (openPoint === marker) openPoint = null; })
-          .on('add', () => marker.getElement()?.setAttribute('aria-label', name));
+          .on('add', () => marker.getElement()?.setAttribute('aria-label', title));
         markers.addLayer(marker);
-        if (occupied.size >= 160) break;
       }
     }
-
-    fetch(`./place-points/${region}.json`, { signal: controller.signal }).then(response => {
-      if (!response.ok) throw new Error('Could not load points of interest');
-      return response.json() as Promise<MapPoint[]>;
-    }).then(entries => { points = entries; showPoints(); }).catch(() => {});
-    instance.on('moveend zoomend', showPoints);
+    showPoints();
+    instance.on('moveend', showPoints);
     return () => {
-      controller.abort();
-      instance.off('moveend zoomend', showPoints);
+      disposed = true;
+      instance.off('moveend', showPoints);
       markers.remove();
     };
-  }, [layers.outdoors, layers.churches, region]);
+  }, [layers.outdoors, layers.churches, mobile, region]);
 
   return <div className="places-map" ref={container} role="region" aria-label={region === 'US' ? "United States map with selectable states" : "Map with selectable counties"} />;
 }

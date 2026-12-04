@@ -29,11 +29,11 @@ Blueprint supplies the search controls, listing cards, and dialogs. Leaflet rend
 
 ## Explore U.S. counties
 
-Open [Explore Places](https://tennesseekaplan.github.io/FindHousing/explore/) or visit [the local map](http://localhost:3000/explore/) after starting the dev server. Select a state on the map or search for a county in the side panel. **Reset to U.S.** returns to the country overview.
+Open [Explore Places](https://tennesseekaplan.github.io/FindHousing/explore/) or visit [the local map](http://localhost:3000/explore/) after starting the dev server. Select a state on the map or search for a county in the side panel. **Reset to U.S.** returns to the country overview. On phones, the bottom toolbar opens Search and Layers. Tap a county for its rent summary, then swipe the sheet up or choose **Full details**.
 
 Use **Layers** to show election results or demographics, housing and income dots, reported violent crime, outdoor places, or churches. The crime hatches show 2025 reported offenses per 100,000 residents served by reporting agencies. Counties with less than 90% reporting coverage have no crime hatch. Church locations come from the USGS 2021 archive. Check the linked search for current information.
 
-GitHub Pages serves state-sized map and point files from the repository. Explore Places needs no account, Supabase connection, or paid API. [Sources and rebuild instructions](docs/explore-places.md)
+USGS National Map tiles supply coastlines, relief, vegetation, rivers, and streams as you zoom. GitHub Pages serves state-sized county and point files from the repository. Point files load at closer zooms and are reused for the session. Explore Places needs no account, Supabase connection, or paid API. [Sources and rebuild instructions](docs/explore-places.md)
 
 ## Fetch real NYC rentals locally
 

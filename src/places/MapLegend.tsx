@@ -28,9 +28,12 @@ function LayerRow({ label, enabled, onChange, children }: {
   </div>;
 }
 
-export function MapLegend({ layers, onLayer, metric, onMetric, demographic, onDemographic, winner, onWinner, region }: {
+export function MapLegend({ layers, onLayer, metric, onMetric, demographic, onDemographic, winner, onWinner, region, zoom, pickerOpen, onPicker }: {
   layers: MapLayers;
   region: string;
+  zoom: number;
+  pickerOpen: boolean;
+  onPicker: (open: boolean) => void;
   onLayer: (layer: keyof MapLayers, enabled: boolean) => void;
   metric: Metric;
   onMetric: (metric: Metric) => void;
@@ -39,7 +42,7 @@ export function MapLegend({ layers, onLayer, metric, onMetric, demographic, onDe
   winner: string;
   onWinner: (winner: string) => void;
 }) {
-  const [pickerOpen, setPickerOpen] = useState(false);
+
   const [keyOpen, setKeyOpen] = useState(true);
   const isAge = ageGroups.includes(demographic);
 
@@ -51,7 +54,7 @@ export function MapLegend({ layers, onLayer, metric, onMetric, demographic, onDe
   return <>
     <aside className="layer-picker" aria-label="Map layers">
       <Button icon="layers" endIcon={pickerOpen ? 'chevron-up' : 'chevron-down'} className="layer-trigger"
-        aria-expanded={pickerOpen} aria-controls="place-layer-controls" onClick={() => setPickerOpen(value => !value)} text="Layers" />
+        aria-expanded={pickerOpen} aria-controls="place-layer-controls" onClick={() => onPicker(!pickerOpen)} text="Layers" />
       <div className="layer-controls" id="place-layer-controls" hidden={!pickerOpen}>
         <p className="layer-section-label">County shading</p>
         <LayerRow label="Election results" enabled={layers.election} onChange={enabled => onLayer('election', enabled)}>
@@ -99,13 +102,11 @@ export function MapLegend({ layers, onLayer, metric, onMetric, demographic, onDe
           <span>{demographics[demographic]}</span>
           <i aria-hidden="true" /><div><span>0% · lower</span><span>100% · higher</span></div>
         </div>}
-        {layers.metrics && <div className="map-key-outlines">
+        {layers.metrics && region !== 'US' && zoom >= 6 && <div className="map-key-outlines">
           <span>{metrics[metric]}</span>
           <small>U.S. median ${nationalMedians[metric].toLocaleString('en-US')}</small>
-          {region === 'US' ? <small>Choose a state and zoom in.</small> : <>
-            <small>Denser dots show higher values at closer zoom.</small>
+            <small>Denser dots show higher values.</small>
             <small>Tier breaks at ${metricBreaks[metric][0].toLocaleString()} and ${metricBreaks[metric][1].toLocaleString()}</small>
-          </>}
         </div>}
         {layers.crime && <div className="map-key-outlines">
           <span>Reported violent crime · 2025</span>
@@ -123,9 +124,9 @@ export function MapLegend({ layers, onLayer, metric, onMetric, demographic, onDe
           </>}
           <small><a href={crimeSource} target="_blank" rel="noreferrer">FBI UCR · Probative Growth</a></small>
         </div>}
-        {layers.outdoors && <span><i className="key-outdoors">▲</i>Outdoor places · zoom in</span>}
-        {layers.churches && <span><i className="key-church">✚</i>Churches · zoom in</span>}
-        {!Object.values(layers).some(Boolean) && <span><i className="key-base" />County boundaries</span>}
+        {layers.outdoors && region !== 'US' && zoom >= 7 && <span><i className="key-outdoors">▲</i>Outdoor places</span>}
+        {layers.churches && region !== 'US' && zoom >= 7 && <span><i className="key-church">✚</i>Churches</span>}
+        {!layers.election && !layers.demographics && (region === 'US' || (!layers.crime && (!layers.metrics || zoom < 6) && (zoom < 7 || (!layers.outdoors && !layers.churches)))) && <span><i className="key-base" />County boundaries</span>}
       </div>
     </aside>
   </>;

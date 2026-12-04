@@ -38,8 +38,13 @@
 .places-map-panel { display: flex; flex-direction: column; }
 .places-map-frame { position: relative; flex: 1; isolation: isolate; min-height: 560px; border-top: 1px solid var(--line); }
 .places-map { position: absolute; inset: 0; background: #dbe9e6; font-family: inherit; }
-.place-poi { display: grid; place-items: center; background: #496f58; color: #fff; border: 1px solid #fff; border-radius: 50%; font-size: 8px; line-height: 1; }
-.church-poi { background: #695480; }
+.place-poi { display: grid; place-items: center; color: #fff; font-size: 9px; line-height: 1; }
+.place-poi > span { display: grid; place-items: center; min-width: 15px; height: 15px; padding: 0 3px; border-radius: 10px; border: 1px solid #fff; background: #365f48; }
+.church-poi > span { background: #695480; }
+.grouped-poi > span { min-width: 21px; height: 21px; font-weight: 750; background: #294b50; }
+.poi-nearby-list { max-height: min(190px, 30dvh); overflow: auto; margin-top: 4px; }
+.poi-nearby-list summary { cursor: pointer; padding: 6px 2px; }
+.poi-nearby-list details + details { border-top: 1px solid #e1e9e4; }
 .places-results { display: flex; flex-direction: column; min-height: 0; }
 .places-results-heading { padding: 13px 13px 10px; display: flex; gap: 6px; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); }
 .places-results-heading h2 { font-size: 26px; }
@@ -80,7 +85,7 @@
 
 
 .county-shape { cursor: pointer; transition: fill-opacity .15s, stroke-width .15s; }
-.county-shape:hover, .county-shape:focus-visible { stroke: #284e3b; fill-opacity: 1; }
+.county-shape:hover, .county-shape:focus-visible { stroke: #284e3b; }
 .place-state-label { pointer-events: none; }
 .poi-tooltip { max-width: 220px; white-space: normal; }
 .poi-tooltip p, .poi-popup .leaflet-popup-content p { margin: 3px 0; }
@@ -170,7 +175,7 @@
 .key-base { background: #a8bc9c; }
 .map-key-ramp > i { display: block; height: 7px; border-radius: 2px; margin: 3px 0 1px; background: linear-gradient(90deg, #805031, #faf2df); }
 .map-key-ramp > div { display: flex; justify-content: space-between; color: #61776c; font-size: 10px; }
-.places-view-switch { display: none; }
+.places-mobile-nav, .county-sheet { display: none; }
 .result-order { display: flex; justify-content: space-between; align-items: center; padding: 6px 12px; gap: 8px; font-size: 12px; border-bottom: 1px solid var(--line); }
 .result-order select { font-size: 12px; }
 .place-card .place-match-reasons { margin: 5px 0 3px; line-height: 1.35; }
@@ -178,8 +183,6 @@
 .place-economy-details { margin-bottom: 14px; }
 .place-economy-details summary { font-weight: 650; color: #2e5540; cursor: pointer; }
 @media (max-width: 750px) {
-  .places-view-switch { display: inline-flex; gap: 2px; margin: 0 0 8px; padding: 2px; background: #e7efe5; border-radius: 6px; }
-  .places-view-switch .bp6-button[aria-pressed="true"] { background: #fff; color: #274736; }
   .places-workspace[data-mobile-view="results"] .places-map-panel,
   .places-workspace[data-mobile-view="map"] .places-results { display: none; }
   .layer-controls { max-height: 270px; }
@@ -212,3 +215,45 @@
 .places-map-toolbar { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; }
 .county-search { padding: 8px 12px; }
 .county-search-results { display: grid; align-content: start; overflow-y: auto; max-height: 482px; padding: 0 8px 8px; }
+
+
+.terrain-basemap { filter: saturate(1.1); }
+@media (max-width: 750px) {
+  .places-main { padding-top: 13px; padding-bottom: calc(78px + env(safe-area-inset-bottom)); }
+  .places-intro { margin-bottom: 12px; }
+  .places-intro h1 { font-size: clamp(25px, 8vw, 34px); }
+  .places-intro p { display: none; }
+  .places-desktop-reset.bp6-button, .layer-trigger.bp6-button { display: none; }
+  .places-mobile-nav {
+    position: fixed; z-index: 650; left: 0; right: 0; bottom: 0;
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+    padding: 5px 8px calc(5px + env(safe-area-inset-bottom));
+    background: #fff; border-top: 1px solid #ccd9ce;
+    box-shadow: 0 -3px 14px #24332a1a;
+  }
+  .places-mobile-nav .bp6-button { min-height: 48px; flex-direction: column; gap: 2px; padding: 3px; font-size: 11px; }
+  .places-mobile-nav .bp6-button[aria-pressed="true"],
+  .places-mobile-nav .bp6-button[aria-expanded="true"] { background: #e8efe7; color: #224631; }
+  .places-map-frame { min-height: clamp(350px, 55dvh, 610px); }
+  .map-key { top: 8px; left: 8px; max-width: 138px; font-size: 10px; }
+  .map-key > button { min-height: 30px; }
+  .map-key-items { max-height: 27dvh; overflow: auto; }
+  .layer-picker { top: 8px; right: 8px; }
+  .layer-controls { max-height: 43dvh; }
+  .layer-row-heading .bp6-control, .layer-row-heading > .bp6-button { min-height: 44px; }
+  .county-sheet {
+    display: block; position: fixed; z-index: 640; left: 0; right: 0;
+    bottom: calc(59px + env(safe-area-inset-bottom)); background: #fff;
+    border-radius: 17px 17px 0 0; border-top: 1px solid #c8d5ca; box-shadow: 0 -6px 24px #283c302a;
+  }
+  .county-sheet-handle { display: grid; place-items: center; height: 26px; touch-action: none; }
+  .county-sheet-handle > span { width: 34px; height: 4px; border-radius: 4px; background: #a8b8ad; }
+  .county-sheet-summary { display: flex; gap: 3px; align-items: center; padding: 0 9px 8px 14px; }
+  .county-sheet-summary > div { flex: 1; min-width: 0; }
+  .county-sheet-summary h2 { margin: 0 0 2px; font-size: 16px; }
+  .county-sheet-summary span { color: #4e6358; font-size: 12px; }
+  .county-sheet-summary .bp6-button { min-height: 44px; min-width: 40px; }
+  .county-sheet-details { max-height: 39dvh; overflow: auto; padding: 10px 14px; border-top: 1px solid #e1e9e4; }
+  .county-sheet-details[hidden] { display: none; }
+  .county-sheet-details h3 { font-size: 15px; margin: 0 0 5px; }
+}
