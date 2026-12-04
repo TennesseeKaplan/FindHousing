@@ -1,2 +1,0 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./paths-BNudnAT0.js","./leaflet-zAtreZl7.js","./leaflet-DIrOdbBb.css","./paths-nQWaCg9W.js"])))=>i.map(i=>d[i]);
-import{h as e,m as t,p as n}from"./leaflet-zAtreZl7.js";var r=async(r,i)=>{let a=e(r),o;return o=i===t.STANDARD?await n(()=>import(`./paths-BNudnAT0.js`).then(e=>e.t),__vite__mapDeps([0,1,2]),import.meta.url):await n(()=>import(`./paths-nQWaCg9W.js`).then(e=>e.t),__vite__mapDeps([3,1,2]),import.meta.url),o[a]};export{r as splitPathsBySizeLoader};

@@ -1,0 +1,2 @@
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./paths-DhgkuI4O.js","./leaflet-DUdGIKbv.js","./leaflet-DIrOdbBb.css","./paths-Cgsyc_YI.js"])))=>i.map(i=>d[i]);
+import{g as e,h as t,m as n}from"./leaflet-DUdGIKbv.js";var r=async(r,i)=>{let a=e(r),o;return o=i===t.STANDARD?await n(()=>import(`./paths-DhgkuI4O.js`).then(e=>e.t),__vite__mapDeps([0,1,2]),import.meta.url):await n(()=>import(`./paths-Cgsyc_YI.js`).then(e=>e.t),__vite__mapDeps([3,1,2]),import.meta.url),o[a]};export{r as splitPathsBySizeLoader};
