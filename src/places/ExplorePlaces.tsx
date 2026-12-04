@@ -1,12 +1,18 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Callout, Checkbox, Dialog, DialogBody, HTMLSelect, InputGroup, Tag } from '@blueprintjs/core';
 import { Icon } from '../icons';
-import { dollars } from '../listings';
+import countySnapshotUrl from './west-coast-counties.geojson?url';
 import { coastalSearch, demographics, emptySearch, industries, metrics, places } from './data';
 import type { Demographic, Industry, Metric, Place, Search } from './data';
 import { PlacesMap } from './PlacesMap';
 import type { CountyCollection, MapLayers } from './PlacesMap';
 import './places.css';
+
+const dollars = new Intl.NumberFormat('en-US', {
+  style: 'currency',
+  currency: 'USD',
+  maximumFractionDigits: 0,
+});
 
 const initialLayers: MapLayers = { election: true, metrics: true, outdoors: true, churches: false, industry: false, demographics: false };
 const layerLabels: Record<keyof MapLayers, string> = {
@@ -35,7 +41,7 @@ export function ExplorePlaces() {
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch(`${import.meta.env.BASE_URL}west-coast-counties.geojson`, { signal: controller.signal })
+    fetch(countySnapshotUrl, { signal: controller.signal })
       .then(response => {
         if (!response.ok) throw new Error('Could not load county boundaries');
         return response.json();
@@ -70,15 +76,10 @@ export function ExplorePlaces() {
     }));
   }
 
-  const homeLink = new URL(window.location.href);
-  homeLink.searchParams.delete('view');
   return <div className="places-app">
-    <header className="header places-header">
-      <a className="brand" href={homeLink.href} aria-label="FindHousing home"><span className="brand-icon"><Icon name="logo" size={23} /></span>FindHousing<span className="brand-dot">.</span></a>
-      <nav aria-label="Main navigation">
-        <a className="bp6-button bp6-minimal" href={homeLink.href}>NYC Rentals</a>
-        <Button variant="minimal" icon="map" aria-current="page" text="Explore Places" />
-      </nav>
+    <header className="places-header">
+      <span className="places-brand-icon"><Icon name="logo" size={23} /></span>
+      <span className="places-brand">Explore Places</span>
     </header>
     <main className="places-main">
       <div className="places-intro">
@@ -171,7 +172,7 @@ export function ExplorePlaces() {
       <p className="places-footnote">County boundaries, election results, and demographics use published data. Housing values, jobs, places of interest, and distances are illustrative.</p>
     </main>
 
-    <Dialog className="housing-dialog place-dialog" isOpen={Boolean(detail)} onClose={() => setSelected(null)} title={detail ? `${detail.name}, ${detail.state}` : 'Place details'}>
+    <Dialog className="place-dialog" isOpen={Boolean(detail)} onClose={() => setSelected(null)} title={detail ? `${detail.name}, ${detail.state}` : 'Place details'}>
       {detail && <DialogBody>
         <p>{detail.county} County · {detail.coastMiles} mi to Pacific coast · {detail.parishMiles} mi to {detail.parish}</p>
         <Facts place={detail} />
@@ -190,7 +191,7 @@ export function ExplorePlaces() {
         <p><a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(detail.coordinates.join(','))}`} target="_blank" rel="noreferrer">Open town in Google Maps</a></p>
       </DialogBody>}
     </Dialog>
-    <Dialog className="housing-dialog place-dialog" isOpen={compareOpen} onClose={() => setCompareOpen(false)} title="Compare towns">
+    <Dialog className="place-dialog" isOpen={compareOpen} onClose={() => setCompareOpen(false)} title="Compare towns">
       <DialogBody><div className="places-compare-scroll"><table className="places-compare">
         <thead><tr><th scope="col">Measure</th>{comparison.map(place => <th key={place.id} scope="col">{place.name}</th>)}</tr></thead>
         <tbody>

@@ -1,6 +1,6 @@
 # Explore Places
 
-Open [the West Coast pilot](../?view=places) on GitHub Pages or run `npm run dev` and open `http://localhost:3000/?view=places`. The pilot uses nine towns across Washington, Oregon, and California. Try **Try the coastal search** to apply a five-mile Pacific coast limit, a ten-mile Catholic church limit, a minimum of 500 county retail jobs, and a Republican county winner in 2024.
+Open [the West Coast pilot](https://tennesseekaplan.github.io/FindHousing/explore/) on GitHub Pages or run `npm run dev` and open `http://localhost:3000/explore/`. The pilot uses nine towns across Washington, Oregon, and California. Try **Try the coastal search** to apply a five-mile Pacific coast limit, a ten-mile Catholic church limit, a minimum of 500 county retail jobs, and a Republican county winner in 2024.
 
 ## Data in the pilot
 
@@ -11,6 +11,8 @@ Open [the West Coast pilot](../?view=places) on GitHub Pages or run `npm run dev
 
 ## Connect real sources
 
-The two inputs are the county GeoJSON in `public/west-coast-counties.geojson` and the town-and-feature snapshot in `src/places/data.ts`. Keep the county FIPS as a string so leading zeros survive joins. Each town supplies its anchor coordinates and county FIPS. Join housing and income from Census and HUD, employment from county-level BLS QCEW, and use NOAA and open feature geometries to calculate distances from the town anchor. Preserve source periods, unavailable estimates, and straight-line units when replacing the fixtures. [HUD rent data](https://www.huduser.gov/portal/datasets/fmr.html) · [BLS QCEW](https://www.bls.gov/cew/downloadable-data-files.htm) · [NOAA shoreline](https://www.fisheries.noaa.gov/inport/item/60812) · [OpenStreetMap extracts](https://download.geofabrik.de/north-america/us/)
+The two inputs are the county GeoJSON in `src/places/west-coast-counties.geojson` and the town-and-feature snapshot in `src/places/data.ts`. Keep the county FIPS as a string so leading zeros survive joins. Each town supplies its anchor coordinates and county FIPS. Join housing and income from Census and HUD, employment from county-level BLS QCEW, and use NOAA and open feature geometries to calculate distances from the town anchor. Preserve source periods, unavailable estimates, and straight-line units when replacing the fixtures. [HUD rent data](https://www.huduser.gov/portal/datasets/fmr.html) · [BLS QCEW](https://www.bls.gov/cew/downloadable-data-files.htm) · [NOAA shoreline](https://www.fisheries.noaa.gov/inport/item/60812) · [OpenStreetMap extracts](https://download.geofabrik.de/north-america/us/)
 
 Public downloads can be processed into versioned static snapshots. Map filtering, election shading, and comparison then run in the browser. A future shared town shortlist can use the same backend project as NYC Rentals with its own place identifiers. The pilot’s comparison selection is temporary. External provider credentials are unnecessary for this snapshot.
+
+Explore Places has its own HTML entry and frontend bundle under `/explore/`. NYC Rentals has its own entry at the site root. Framework dependencies are shared at build time.

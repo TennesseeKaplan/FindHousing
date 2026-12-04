@@ -6,12 +6,22 @@
   min-height: 100vh;
   background: #f5f7f2;
 }
-.places-header .brand { color: #f3f8ea; text-decoration: none; }
-.places-header { justify-content: flex-start; gap: 35px; }
-.header nav a.bp6-button { color: #e3ece6; font-size: 13px; font-weight: 650; text-decoration: none; white-space: nowrap; }
-.header nav a.bp6-button:hover { background: #30483e; color: #fff; }
-.header nav a.bp6-button .bp6-icon { color: inherit; }
-.places-main { padding-top: 25px; }
+.places-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 66px;
+  padding: 10px clamp(13px, 3.2vw, 46px);
+  color: #f3f8ea;
+  background: #142d26;
+}
+.places-brand-icon { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 9px; color: #142d26; background: #d9e9ae; }
+.places-brand { font-size: 19px; font-weight: 720; letter-spacing: -.03em; }
+.places-main { max-width: 1700px; margin: 0 auto; padding: 25px clamp(13px, 3.2vw, 46px) 24px; }
+.places-app .location-label { display: flex; align-items: center; gap: 5px; color: #416655; font-size: 11px; font-weight: 750; letter-spacing: .11em; }
+.places-app h1, .places-app h2 { color: var(--ink); margin: 0; font-family: Georgia, serif; font-weight: 400; letter-spacing: -.04em; }
+.places-app .primary.bp6-button.bp6-intent-primary { color: #fff; background: #274736; }
+.places-app .primary.bp6-button.bp6-intent-primary:hover { background: #365c46; }
 .places-intro { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; margin-bottom: 20px; }
 .places-intro h1 { font-size: clamp(36px, 4.5vw, 64px); }
 .places-intro p { color: var(--muted); margin: 6px 0 0; }
@@ -63,7 +73,7 @@
 .place-facts dd { margin: 0; color: var(--ink); font-size: 14px; font-weight: 750; }
 .place-card-actions { display: flex; align-items: center; justify-content: space-between; margin-top: 4px; font-size: 12px; color: var(--muted); }
 .places-footnote { color: var(--muted); font-size: 12px; margin: 10px 0 0; }
-.housing-dialog.place-dialog { width: min(94vw, 670px); }
+.place-dialog.bp6-dialog { --line: #dbe4d9; --ink: #1a2d27; --muted: #586d63; width: min(94vw, 670px); }
 .place-dialog .bp6-dialog-body { overflow: auto; }
 .places-compare-scroll { overflow: auto; }
 .places-compare { width: 100%; border-collapse: collapse; text-align: left; }
@@ -76,15 +86,9 @@
   .places-map-frame { min-height: 395px; }
   .places-intro { align-items: flex-start; gap: 5px; flex-direction: column; }
   .place-cards { max-height: none; }
-  .places-header { gap: 7px; }
-  .places-header .brand { font-size: 17px; }
 }
 @media (max-width: 480px) {
   .places-filter-fields { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .places-filter-actions { flex-wrap: wrap; }
-  .places-header .brand { font-size: 0; }
-  .places-header .brand-icon { margin-right: 3px; }
-  .header nav .explore-nav .bp6-icon { display: none; }
-  .header nav a.bp6-button { font-size: 11px; padding-inline: 4px; }
 }
 .place-state-label { text-align: center; color: #223f34; opacity: .75; font-weight: 850; font-size: 12px; letter-spacing: .12em; }
