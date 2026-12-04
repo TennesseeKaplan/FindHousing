@@ -1,2 +1,0 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./paths-DVIfQDAx.js","./index-DPg_3hAY.js","./index-BtsXTOMR.css","./paths-DKZbL-gl.js"])))=>i.map(i=>d[i]);
-import{n as e,r as t,t as n}from"./index-DPg_3hAY.js";var r=async(r,i)=>{let a=t(r),o;return o=i===e.STANDARD?await n(()=>import(`./paths-DVIfQDAx.js`).then(e=>e.t),__vite__mapDeps([0,1,2]),import.meta.url):await n(()=>import(`./paths-DKZbL-gl.js`).then(e=>e.t),__vite__mapDeps([3,1,2]),import.meta.url),o[a]};export{r as splitPathsBySizeLoader};
