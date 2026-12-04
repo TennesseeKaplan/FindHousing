@@ -1,0 +1,74 @@
+[
+  {
+    "name": "Star of the Sea Catholic Church",
+    "coordinates": [
+      42.0614039,
+      -124.2756781
+    ],
+    "source": "https://www.openstreetmap.org/way/809868402",
+    "townId": "brookings"
+  },
+  {
+    "name": "Saint Monica Catholic Church",
+    "coordinates": [
+      43.3656879,
+      -124.2188081
+    ],
+    "source": "https://www.openstreetmap.org/way/681293772",
+    "townId": "coos-bay"
+  },
+  {
+    "name": "Saint Joseph Roman Catholic Church",
+    "coordinates": [
+      41.7511344,
+      -124.2003304
+    ],
+    "source": "https://www.openstreetmap.org/way/1202392914",
+    "townId": "crescent-city"
+  },
+  {
+    "name": "Saint Bernard Catholic Church",
+    "coordinates": [
+      40.8012725,
+      -124.1631845
+    ],
+    "source": "https://www.openstreetmap.org/way/238373276",
+    "townId": "eureka"
+  },
+  {
+    "name": "Our Lady of Good Counsel Catholic Church",
+    "coordinates": [
+      39.4393595,
+      -123.7985022
+    ],
+    "source": "https://www.openstreetmap.org/way/1204349000",
+    "townId": "fort-bragg"
+  },
+  {
+    "name": "Sacred Heart Catholic Church",
+    "coordinates": [
+      44.6433214,
+      -124.0536487
+    ],
+    "source": "https://www.openstreetmap.org/way/171729079",
+    "townId": "newport"
+  },
+  {
+    "name": "Saint Mary, Star of the Sea Catholic Church",
+    "coordinates": [
+      46.1858385,
+      -123.8271091
+    ],
+    "source": "https://www.openstreetmap.org/way/589521731",
+    "townId": "astoria"
+  },
+  {
+    "name": "Saint Mary's Catholic Church",
+    "coordinates": [
+      46.9791766,
+      -123.8186826
+    ],
+    "source": "https://www.openstreetmap.org/way/545395440",
+    "townId": "aberdeen"
+  }
+]

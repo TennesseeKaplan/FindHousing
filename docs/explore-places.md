@@ -5,15 +5,19 @@ Open [the West Coast pilot](https://tennesseekaplan.github.io/FindHousing/explor
 ## Data in the pilot
 
 - County geometry uses the 2025 Census cartographic boundaries at 1:5,000,000 scale. [Cartographic boundary files](https://www.census.gov/geographies/mapping-files/time-series/geo/cartographic-boundary.2025.html)
-- The 2024 presidential layer uses county returns from MIT Election Data and Science Lab via Election Data. It groups candidate votes by five-digit county FIPS, calculates the winning party margin against reported candidate votes, and leaves unmatched geography blank. [Election dataset](https://electiondata.dev/datasets/county-president/)
+- The 2024 presidential layer uses county returns from MIT Election Data and Science Lab via Election Data. It groups candidate votes by five-digit county FIPS, calculates Republican and Democratic shares against total reported votes for the county, and shows them in the county popup and details, and leaves unmatched geography blank. [Election dataset](https://electiondata.dev/datasets/county-president/)
 - County age and race or Hispanic origin shares use the 2020–2024 ACS 5-year estimates. Age comes from B01001. Race and Hispanic origin come from the mutually exclusive B03002 groups. Hispanic or Latino includes people of any race. Other race labels are non-Hispanic. [ACS downloads](https://www.census.gov/programs-surveys/acs/data/summary-file.2024.html)
 - Housing and income use ACS B25077 (median owner-occupied home value), B25064 (median gross rent), and B19013 (median household income). The snapshot covers 3,144 county equivalents across the 50 states and DC and retains published margins of error. [ACS 2024 5-year table files](https://www2.census.gov/programs-surveys/acs/summary_file/2024/table-based-SF/data/5YRData/)
 - The nine pilot counties have 2025 QCEW annual average employment for private employers across the published private industry sectors. Figures cover jobs by workplace county. Suppressed or absent sector counts appear as unavailable. [BLS QCEW downloads](https://www.bls.gov/cew/downloadable-data-files.htm)
-- Parish and outdoors markers and the distances used by the coastal search are illustrative.
+- Church markers use mapped OpenStreetMap building coordinates, with source objects listed in `src/places/churches.json`. Outdoor markers use coordinates from their Wikipedia articles. The coastal search still uses sample distances. [OpenStreetMap attribution and licensing](https://www.openstreetmap.org/copyright)
+
+The county fill shows either election results or one demographic share. The demographic ramp runs from dark for a lower share to light for a higher share. Housing and income use a separate dot pattern clipped to the same county boundaries, with denser dots for higher values. Click a county, open **County details**, and expand **County demographics** to see the breakdown.
+
+The search reads plain-language filters for the pilot states, 2024 county winners, county home value and rent limits, sample coastal and church distances, mapped church presence, and walkability sorting. **Parsed parameters** shows the filters that ran. Other terms are displayed as unapplied.
 
 ## Connect real sources
 
-The prototype reads three files. County geometry, elections, and demographics live in `src/places/west-coast-counties.geojson`. The validated housing and jobs snapshot is `src/places/county-metrics.json`. Town anchors and illustrative features live in `src/places/data.ts`. Keep FIPS as strings so leading zeros survive joins.
+The prototype reads three files. County geometry, elections, and demographics live in `src/places/west-coast-counties.geojson`. The validated housing and jobs snapshot is `src/places/county-metrics.json`. Town anchors and outdoor coordinates live in `src/places/data.ts`. Keep FIPS as strings so leading zeros survive joins.
 
 To rebuild the housing and jobs snapshot, download `acsdt5y2024-b25077.dat`, `acsdt5y2024-b25064.dat`, and `acsdt5y2024-b19013.dat` from the ACS table directory above. Place the annual BLS area slices in a separate directory as `{county_fips}.csv`. The URLs follow `https://data.bls.gov/cew/data/api/2025/a/area/{county_fips}.csv`. Use the pilot FIPS codes in `src/places/data.ts`, or include additional counties. Run the importer from the repo root using Python 3.11 or later.
 

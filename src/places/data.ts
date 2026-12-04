@@ -71,15 +71,17 @@ export const places: Place[] = [
 
 export type PoiType = 'outdoors' | 'church';
 export const points: { name: string; type: PoiType; icon: string; coordinates: [number, number] }[] = [
-  { name: 'Olympic National Park', type: 'outdoors', icon: '▲', coordinates: [47.8, -123.6] },
-  { name: 'Cannon Beach', type: 'outdoors', icon: '≈', coordinates: [45.885, -123.967] },
-  { name: 'Pacific City beach', type: 'outdoors', icon: '≈', coordinates: [45.205, -123.967] },
-  { name: 'Oregon Dunes', type: 'outdoors', icon: '▲', coordinates: [43.705, -124.139] },
-  { name: 'Crater Lake', type: 'outdoors', icon: '≈', coordinates: [42.944, -122.11] },
-  { name: 'Redwood National and State Parks', type: 'outdoors', icon: '▲', coordinates: [41.32, -124.034] },
-  { name: 'Mendocino Headlands', type: 'outdoors', icon: '▲', coordinates: [39.305, -123.805] },
-  { name: 'Mount Shasta', type: 'outdoors', icon: '▲', coordinates: [41.41, -122.195] },
+  // Feature coordinates from the corresponding English Wikipedia articles.
+  { name: 'Olympic National Park', type: 'outdoors', icon: '▲', coordinates: [47.96916667, -123.49861111] },
+  { name: 'Haystack Rock', type: 'outdoors', icon: '≈', coordinates: [45.88444444, -123.96805556] },
+  { name: 'Oregon Dunes National Recreation Area', type: 'outdoors', icon: '▲', coordinates: [43.72416667, -124.1775] },
+  { name: 'Crater Lake', type: 'outdoors', icon: '≈', coordinates: [42.95, -122.1] },
+  { name: 'Redwood National and State Parks', type: 'outdoors', icon: '▲', coordinates: [41.3, -124] },
+  { name: 'Mendocino Headlands State Park', type: 'outdoors', icon: '▲', coordinates: [39.30833333, -123.80555556] },
+  { name: 'Mount Shasta', type: 'outdoors', icon: '▲', coordinates: [41.40919603, -122.19488836] },
 ];
+
+export const metricBreaks: Record<Metric, number[]> = { home: [250000, 400000, 650000], rent: [1000, 1400, 1900], income: [50000, 70000, 100000] };
 
 export const demographics = {
   under18: 'Under 18',
@@ -101,6 +103,7 @@ export interface CountyProperties {
   name: string;
   winner?: 'Republican' | 'Democratic';
   margin?: number;
+  voteShares?: { republican: number; democratic: number };
   demographics?: Record<Demographic, number>;
 }
 
@@ -108,15 +111,12 @@ export interface Search {
   state: string;
   coast: string;
   church: string;
+  mappedChurch: string;
   home: string;
   lean: string;
   rent: string;
 }
 
 export const emptySearch: Search = {
-  state: '', coast: '', church: '', home: '', lean: '', rent: '',
-};
-
-export const coastalSearch: Search = {
-  ...emptySearch, coast: '5', church: '10', lean: 'Republican',
+  state: '', coast: '', church: '', mappedChurch: '', home: '', lean: '', rent: '',
 };

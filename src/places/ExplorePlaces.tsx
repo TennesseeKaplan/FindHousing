@@ -3,13 +3,15 @@ import { Button, Callout, Dialog, DialogBody, HTMLSelect, InputGroup, Tag } from
 import { Icon } from '../icons';
 import metricsUrl from './county-metrics.json?url';
 import countySnapshotUrl from './west-coast-counties.geojson?url';
-import { coastalSearch, demographics, emptySearch, industries, metrics, places } from './data';
+import { demographics, emptySearch, industries, metrics, places } from './data';
 import type { CountyMetrics, CountyProperties, Demographic, Industry, Metric, Place, MetricsSnapshot, Search } from './data';
 import { PlacesMap } from './PlacesMap';
 import type { CountyCollection, MapFocus, MapLayers } from './PlacesMap';
 import { MapLegend } from './MapLegend';
+import { parsePlaceQuery } from './query';
 import walkabilityData from './walkability.json';
 import photoData from './photos.json';
+import churches from './churches.json';
 import './places.css';
 
 const dollars = new Intl.NumberFormat('en-US', {
@@ -23,6 +25,7 @@ const photos: Record<string, { title: string; url: string; credit: string; licen
 const censusSource = 'https://www.census.gov/programs-surveys/acs/data/summary-file.2024.html';
 const walkSource = 'https://www.epa.gov/smartgrowth/smart-location-mapping#walkability';
 const walkability: Record<string, { score: number; blockGroup: string }> = walkabilityData;
+const townsWithMappedChurches = new Set(churches.map(church => church.townId));
 const jobsSource = 'https://www.bls.gov/cew/downloadable-data-files.htm';
 
 function Source({ href, children }: { href: string; children: string }) {
@@ -50,6 +53,8 @@ export function ExplorePlaces() {
   const [counties, setCounties] = useState<CountyCollection | null>(null);
   const [snapshot, setSnapshot] = useState<MetricsSnapshot | null>(null);
   const [mapError, setMapError] = useState(false);
+  const [query, setQuery] = useState('');
+  const [parsed, setParsed] = useState<ReturnType<typeof parsePlaceQuery> | null>(null);
   const [draft, setDraft] = useState<Search>(emptySearch);
   const [search, setSearch] = useState<Search>(emptySearch);
   const [layers, setLayers] = useState(initialLayers);
@@ -87,6 +92,7 @@ export function ExplorePlaces() {
     (!next.state || place.state === next.state) &&
     (!next.coast || place.coastMiles <= Number(next.coast)) &&
     (!next.church || place.parishMiles <= Number(next.church)) &&
+    (!next.mappedChurch || townsWithMappedChurches.has(place.id)) &&
     (!next.lean || countyIndex.get(place.countyId)?.winner === next.lean) &&
     (!next.rent || (snapshot?.counties[place.countyId]?.housing.rent?.estimate ?? Infinity) <= Number(next.rent)) &&
     (!next.home || (snapshot?.counties[place.countyId]?.housing.home?.estimate ?? Infinity) <= Number(next.home))
@@ -118,6 +124,7 @@ export function ExplorePlaces() {
     if (search.rent) reasons.push(`${formatMoney(county?.housing.rent?.estimate)} median rent`);
     if (search.home) reasons.push(`${formatMoney(county?.housing.home?.estimate)} median home value`);
     if (search.coast) reasons.push(`${place.coastMiles} mi to coast (sample)`);
+    if (search.mappedChurch) reasons.push('Mapped Catholic church');
     if (search.church) reasons.push(`${place.parishMiles} mi to church (sample)`);
     if (search.lean) reasons.push(`${search.lean} won in 2024`);
     return reasons;
@@ -138,24 +145,37 @@ export function ExplorePlaces() {
   const countyOnly = singleResult && activeCounty && !activeTown;
   const visiblePlaces = singleResult ? (activeTown ? [activeTown] : []) : found;
   const comparison = places.filter(place => compared.includes(place.id));
-  const filtersActive = Boolean(search.state || search.coast || search.church || search.home || search.lean || search.rent);
+  const filtersActive = Boolean(search.state || search.coast || search.church || search.mappedChurch || search.home || search.lean || search.rent);
 
   function field<K extends keyof Search>(key: K, value: Search[K]) {
     setDraft(previous => ({ ...previous, [key]: value }));
   }
 
-  function apply(next: Search) {
+  function apply(next: Search, order = sort) {
+    setSort(order);
     setDraft(next);
     setSearch(next);
     setSelected(null);
     setSingleResult(false);
     const reset = next === emptySearch;
     setFocus({ type: reset ? 'overview' : 'results' });
-    setActiveCountyId(reset ? null : orderedPlaces(next, sort)[0]?.countyId ?? null);
+    setActiveCountyId(reset ? null : orderedPlaces(next, order)[0]?.countyId ?? null);
     setWinner('');
-    if (next.church) changeLayer('churches', true);
+    if (next.church || next.mappedChurch) changeLayer('churches', true);
     if (next.lean) changeLayer('election', true);
     if (!reset) setMobileView('results');
+  }
+
+  function runQuery() {
+    const result = parsePlaceQuery(query);
+    setParsed(result);
+    if (result.recognized.length) apply(result.search, result.order);
+  }
+
+  function clearSearch() {
+    setQuery('');
+    setParsed(null);
+    apply(emptySearch, 'default');
   }
 
   function selectCounty(county: CountyProperties, popup: Extract<MapFocus, { type: 'county' }>['popup']) {
@@ -187,7 +207,38 @@ export function ExplorePlaces() {
         <Tag className="snapshot-tag" icon="lab-test" minimal>Prototype · sample distances</Tag>
       </div>
 
-      <form className="places-filters" onSubmit={event => { event.preventDefault(); apply(draft); }}>
+      <div className="places-filters">
+        <form className="places-query" onSubmit={event => { event.preventDefault(); runQuery(); }}>
+          <label>Describe where you want to live
+            <InputGroup value={query} placeholder="Walkable Oregon towns with rent under $1,500" onChange={event => { setQuery(event.currentTarget.value); setParsed(null); }} />
+          </label>
+          <Button type="submit" className="primary" intent="primary" icon="search" text="Find places" disabled={!query.trim() || !counties || !snapshot} />
+        </form>
+        {parsed && <div className="places-query-feedback" aria-live="polite">
+          {parsed.recognized.length > 0
+            ? <ul aria-label="Applied search filters">{parsed.recognized.map((term, index) => <li key={index}>{term}</li>)}</ul>
+            : <p>Try a state, county election winner, rent or home value cap, or walkability.</p>}
+          {parsed.unmatched.length > 0 && <p>Not applied: {parsed.unmatched.join(' · ')}</p>}
+          {parsed.recognized.length > 0 && <details><summary>Parsed parameters</summary>
+            <pre>{JSON.stringify({
+              filters: Object.fromEntries(Object.entries(parsed.search).filter(([, value]) => value)),
+              sort: parsed.order,
+            }, null, 2)}</pre>
+          </details>}
+        </div>}
+        <div className="places-query-tools">
+          <Button type="button" variant="minimal" icon="selection" text="Try the coastal search" disabled={!counties || !snapshot} onClick={() => {
+            const example = 'Republican, within 5 miles of the Pacific coast and within 10 miles of a Catholic church';
+            const result = parsePlaceQuery(example);
+            setQuery(example);
+            setParsed(result);
+            apply(result.search, result.order);
+          }} />
+          {(filtersActive || sort !== 'default' || query) && <Button type="button" variant="minimal" text="Clear search" onClick={clearSearch} />}
+        </div>
+        <details className="places-advanced">
+          <summary>Fine-tune filters</summary>
+          <form onSubmit={event => { event.preventDefault(); setParsed(null); apply(draft); }}>
         <div className="places-filter-fields">
           <label>Region<HTMLSelect value={draft.state} onChange={e => field('state', e.currentTarget.value)}>
             <option value="">All three states</option><option value="WA">Washington</option><option value="OR">Oregon</option><option value="CA">California</option>
@@ -201,11 +252,11 @@ export function ExplorePlaces() {
           <label>County gross rent<InputGroup type="number" min="0" step="any" placeholder="Max dollars" value={draft.rent} onChange={e => field('rent', e.currentTarget.value)} /></label>
         </div>
         <div className="places-filter-actions">
-          <Button type="button" variant="minimal" icon="selection" text="Try the coastal search" disabled={!counties || !snapshot} onClick={() => apply(coastalSearch)} />
-          {filtersActive && <Button type="button" variant="minimal" text="Clear filters" onClick={() => apply(emptySearch)} />}
-          <Button type="submit" className="primary" intent="primary" icon="search" text="Find places" disabled={(Boolean(draft.lean) && !counties) || (Boolean(draft.home || draft.rent) && !snapshot)} />
+          <Button type="submit" className="primary" intent="primary" text="Apply filters" disabled={(Boolean(draft.lean) && !counties) || (Boolean(draft.home || draft.rent) && !snapshot)} />
         </div>
-      </form>
+          </form>
+        </details>
+      </div>
 
       <div className="places-view-switch" role="group" aria-label="Explore Places view">
         <Button variant="minimal" icon="map" text="Map" aria-pressed={mobileView === 'map'} onClick={() => setMobileView('map')} />
@@ -319,13 +370,23 @@ export function ExplorePlaces() {
           })}
         </dl>
         </details>}
-        <h3>County demographics <Source href={censusSource}>ACS ’20–’24</Source></h3>
+        {detailCounty.voteShares && <>
+          <h3>2024 presidential vote <Source href="https://doi.org/10.7910/DVN/VOQCHQ">MIT Election Lab</Source></h3>
+          <dl className="place-facts">
+            <div><dt>Republican</dt><dd>{detailCounty.voteShares.republican.toFixed(1)}%</dd></div>
+            <div><dt>Democratic</dt><dd>{detailCounty.voteShares.democratic.toFixed(1)}%</dd></div>
+          </dl>
+        </>}
+        <details className="place-economy-details">
+        <summary>County demographics</summary>
+        <Source href={censusSource}>ACS ’20–’24</Source>
         <dl className="place-facts">
           {Object.entries(demographics).map(([id, label]) => {
             const value = detailCounty.demographics?.[id as Demographic];
             return <div key={id}><dt>{label}</dt><dd>{value === undefined ? 'Unavailable' : `${value.toFixed(1)}%`}</dd></div>;
           })}
         </dl>
+        </details>
         {detail && <p><a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(detail.coordinates.join(','))}`} target="_blank" rel="noreferrer">Open town in Google Maps</a></p>}
       </DialogBody>}
     </Dialog>

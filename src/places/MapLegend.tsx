@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Button, HTMLSelect, Switch } from '@blueprintjs/core';
-import { demographics, metrics } from './data';
+import { demographics, metricBreaks, metrics } from './data';
 import type { Demographic, Metric } from './data';
 import type { MapLayers } from './PlacesMap';
 
@@ -95,11 +95,15 @@ export function MapLegend({ layers, onLayer, metric, onMetric, demographic, onDe
         </>}
         {layers.demographics && <div className="map-key-ramp">
           <span>{demographics[demographic]}</span>
-          <i aria-hidden="true" /><div><span>0%</span><span>100%</span></div>
+          <i aria-hidden="true" /><div><span>0% · lower</span><span>100% · higher</span></div>
         </div>}
-        {layers.metrics && <span><i className="key-housing">$</i>{metrics[metric]}</span>}
+        {layers.metrics && <div className="map-key-density">
+          <span>{metrics[metric]}</span>
+          <small>Denser dots represent higher values.</small>
+          <small>Breaks: {metricBreaks[metric].map(value => `$${value.toLocaleString('en-US')}`).join(' · ')}</small>
+        </div>}
         {layers.outdoors && <span><i className="key-outdoors">▲</i>Outdoor places</span>}
-        {layers.churches && <span><i className="key-church">✚</i>Catholic churches</span>}
+        {layers.churches && <span><i className="key-church">✚</i>Catholic churches · zoom in</span>}
         {!Object.values(layers).some(Boolean) && <span><i className="key-base" />County boundaries</span>}
       </div>
     </aside>
