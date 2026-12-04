@@ -16,9 +16,14 @@ export interface MapLayers {
   demographics: boolean;
 }
 
-const coastBounds = L.latLngBounds([37.4, -126], [49.1, -117]);
+export type MapFocus = { type: 'overview' | 'results' } | { type: 'county'; id: string };
 
-export function PlacesMap({ counties, snapshot, matches, layers, metric, demographic, industry, selected, onSelect }: {
+const coastBounds = L.latLngBounds([37.4, -126], [49.1, -117]);
+const stateLabels: [[number, number], string][] = [
+  [[47.15, -120.4], 'WA'], [[44.05, -120.75], 'OR'], [[38.0, -120.3], 'CA'],
+];
+
+export function PlacesMap({ counties, snapshot, matches, layers, metric, demographic, industry, winner, selected, focus, onSelect }: {
   counties: CountyCollection | null;
   snapshot: MetricsSnapshot | null;
   matches: Place[];
@@ -26,24 +31,29 @@ export function PlacesMap({ counties, snapshot, matches, layers, metric, demogra
   metric: Metric;
   demographic: Demographic;
   industry: Industry;
+  winner: string;
   selected: string | null;
-  onSelect: (id: string) => void;
+  focus: MapFocus;
+  onSelect: (county: CountyProperties) => void;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
+  const countyPaths = useRef(new Map<string, L.Polygon>());
   const select = useRef(onSelect);
+  const lastFocus = useRef<MapFocus | null>(null);
 
   useEffect(() => { select.current = onSelect; }, [onSelect]);
 
   useEffect(() => {
     if (!container.current) return;
     const instance = L.map(container.current, {
-      scrollWheelZoom: false, zoomSnap: 0.25, minZoom: 3, maxZoom: 12,
+      scrollWheelZoom: false, zoomControl: false, zoomSnap: 0.25, minZoom: 3, maxZoom: 12,
     }).fitBounds(coastBounds, { padding: [12, 18] });
+    L.control.zoom({ position: 'bottomright' }).addTo(instance);
     map.current = instance;
     instance.attributionControl.setPrefix(false);
     instance.attributionControl.addAttribution(
-      '<a href="https://www.census.gov/geographies/mapping-files/time-series/geo/cartographic-boundary.html">U.S. Census boundaries</a> · <a href="https://doi.org/10.7910/DVN/VOQCHQ">MIT Election Lab</a>',
+      '<a href="https://www.census.gov/geographies/mapping-files/time-series/geo/cartographic-boundary.html">Census</a> · <a href="https://doi.org/10.7910/DVN/VOQCHQ">MIT Election Lab</a>',
     );
     const observer = new ResizeObserver(() => instance.invalidateSize({ pan: false }));
     observer.observe(container.current);
@@ -52,54 +62,98 @@ export function PlacesMap({ counties, snapshot, matches, layers, metric, demogra
 
   useEffect(() => {
     const instance = map.current;
+    if (!instance || !counties) return;
+    const layer = L.geoJSON(counties, {
+      onEachFeature: (feature, countyLayer) => {
+        const county = feature.properties;
+        const path = countyLayer as L.Polygon;
+        countyPaths.current.set(county.id, path);
+        path.on('click', () => select.current(county));
+      },
+    }).addTo(instance);
+    for (const feature of counties.features) {
+      const county = feature.properties;
+      const element = countyPaths.current.get(county.id)?.getElement();
+      if (!element) continue;
+      element.classList.add('county-shape');
+      element.setAttribute('data-county-id', county.id);
+      element.setAttribute('tabindex', '0');
+      element.setAttribute('role', 'button');
+      element.setAttribute('aria-label', `${county.name} County`);
+      element.addEventListener('keydown', event => {
+        if (event instanceof KeyboardEvent && (event.key === 'Enter' || event.key === ' ')) {
+          event.preventDefault();
+          event.stopPropagation();
+          select.current(county);
+        }
+      });
+    }
+    return () => { layer.remove(); countyPaths.current.clear(); };
+  }, [counties]);
+
+  useEffect(() => {
+    if (!counties) return;
+    for (const feature of counties.features) {
+      const county = feature.properties;
+      const path = countyPaths.current.get(county.id);
+      if (!path) continue;
+      const isSelected = county.id === selected;
+      const share = layers.demographics ? county.demographics?.[demographic] : undefined;
+      const electionColor = county.winner === 'Republican' ? '#d77568' : county.winner === 'Democratic' ? '#719cc7' : '#a8bc9c';
+      const useElection = layers.election && (!winner || county.winner === winner);
+      path.setStyle({
+        color: isSelected ? '#1b422f' : '#f5faf3',
+        weight: isSelected ? 3.5 : 0.85,
+        fillColor: useElection ? electionColor : share !== undefined ? `hsl(43 64% ${89 - share * 0.5}%)` : '#a8bc9c',
+        fillOpacity: isSelected ? 1 : useElection ? 0.45 + (county.margin ?? 0) * 0.38 : 0.93,
+      });
+      const element = path.getElement();
+      element?.classList.toggle('county-selected', isSelected);
+      element?.setAttribute('aria-pressed', String(isSelected));
+      const label = document.createElement('span');
+      label.textContent = `${county.name} County`;
+      if (useElection && county.winner) label.append(` · ${county.winner} +${((county.margin ?? 0) * 100).toFixed(1)} pp`);
+      if (share !== undefined) label.append(` · ${demographics[demographic]} ${share.toFixed(1)}%`);
+      if (path.getTooltip()) path.setTooltipContent(label);
+      else path.bindTooltip(label, { sticky: true });
+    }
+    if (selected) countyPaths.current.get(selected)?.bringToFront();
+  }, [counties, demographic, layers, selected, winner]);
+
+  useEffect(() => {
+    const instance = map.current;
+    if (!instance || !counties || lastFocus.current === focus) return;
+    lastFocus.current = focus;
+    instance.stop();
+    if (focus.type === 'county') {
+      const bounds = countyPaths.current.get(focus.id)?.getBounds();
+      if (bounds?.isValid()) instance.fitBounds(bounds, { maxZoom: 9, padding: [34, 44], animate: true });
+    } else if (focus.type === 'results' && matches.length) {
+      const bounds = L.latLngBounds(matches.map(place => place.coordinates));
+      if (matches.length === 1) {
+        const county = countyPaths.current.get(matches[0].countyId);
+        if (county) bounds.extend(county.getBounds());
+      }
+      instance.fitBounds(bounds, { maxZoom: 9, padding: [45, 52], animate: true });
+    } else if (focus.type === 'overview') {
+      instance.fitBounds(coastBounds, { padding: [12, 18], animate: true });
+    }
+  }, [counties, focus, matches]);
+
+  useEffect(() => {
+    const instance = map.current;
     if (!instance) return;
     const countyIndex = new Map(counties?.features.map(feature => [feature.properties.id, feature.properties]));
-    const visible = new Set(matches.map(place => place.countyId));
     const layer = L.layerGroup().addTo(instance);
-    if (counties) L.geoJSON(counties, {
-      style: feature => {
-        const county = feature?.properties as CountyProperties | undefined;
-        const winner = county?.winner;
-        const active = county ? visible.has(county.id) : false;
-        const demographicShare = layers.demographics ? county?.demographics?.[demographic] : undefined;
-        const demographicColor = demographicShare === undefined ? '#dce5da'
-          : `hsl(42 62% ${92 - demographicShare * 0.5}%)`;
-        const tint = winner === 'Republican' ? '#d78075' : winner === 'Democratic' ? '#719bc6' : '#dce5dd';
-        return {
-          color: '#ffffff', weight: active ? 1.4 : 0.75,
-          fillColor: layers.election ? tint : demographicColor,
-          fillOpacity: active ? 0.95 : layers.election ? 0.38 + (county?.margin ?? 0) * 0.38 : 0.8,
-        };
-      },
-      onEachFeature: (feature, countyLayer) => {
-        const county = feature.properties as CountyProperties;
-        const label = document.createElement('span');
-        label.textContent = layers.election && county.winner
-          ? `${county.name} County · ${county.winner} +${((county.margin ?? 0) * 100).toFixed(1)} pp`
-          : `${county.name} County`;
-        if (layers.demographics && county.demographics) {
-          label.append(` · ${demographics[demographic]} ${county.demographics[demographic].toFixed(1)}%`);
-        }
-        countyLayer.bindTooltip(label, { sticky: true });
-      },
-    }).addTo(layer);
-
-    for (const [position, abbreviation] of [
-      [[47.15, -120.4], 'WA'], [[44.05, -120.75], 'OR'], [[38.0, -120.3], 'CA'],
-    ] as [[number, number], string][]) {
-      L.marker(position, {
+    function mark(coordinates: [number, number], className: string, html: string, size: [number, number]) {
+      L.marker(coordinates, {
         interactive: false, keyboard: false,
-        icon: L.divIcon({ className: 'place-state-label', html: abbreviation, iconSize: [26, 16] }),
+        icon: L.divIcon({ className, html, iconSize: size }),
       }).addTo(layer);
     }
-
+    for (const [position, abbreviation] of stateLabels) mark(position, 'place-state-label', abbreviation, [26, 16]);
     if (layers.outdoors) {
-      for (const point of points) {
-        L.marker(point.coordinates, {
-          icon: L.divIcon({ className: 'place-poi', html: point.icon, iconSize: [21, 21] }),
-          title: point.name,
-        }).bindTooltip(point.name).addTo(layer);
-      }
+      for (const point of points) mark(point.coordinates, 'place-poi', point.icon, [21, 21]);
     }
     for (const place of matches) {
       const countyMetrics = snapshot?.counties[place.countyId];
@@ -110,29 +164,16 @@ export function PlacesMap({ counties, snapshot, matches, layers, metric, demogra
           color: '#8e5926', weight: 1.5, fillColor: '#eeb973', fillOpacity: 0.38, interactive: false,
         }).addTo(layer);
       }
-      if (layers.churches) {
-        const parish: [number, number] = [place.coordinates[0] - 0.018, place.coordinates[1] + 0.024];
-        L.marker(parish, {
-          icon: L.divIcon({ className: 'place-poi church-poi', html: '✚', iconSize: [19, 19] }),
-          title: place.parish,
-        }).bindTooltip(place.parish).addTo(layer);
-      }
-      const value = countyMetrics?.housing[metric]?.estimate;
-      const hasMetric = layers.metrics && value != null;
-      const demographicValue = layers.demographics ? countyIndex.get(place.countyId)?.demographics?.[demographic] : undefined;
-      const label = value == null ? '' : value >= 10000 ? `$${Math.round(value / 1000)}k` : `$${value.toLocaleString('en-US')}`;
-      L.marker(place.coordinates, {
-        icon: L.divIcon({
-          className: `place-pin ${selected === place.id ? 'place-pin-selected' : ''} ${hasMetric || demographicValue !== undefined ? '' : 'place-dot'}`,
-          html: [hasMetric ? label : '', demographicValue === undefined ? '' : `<span class="demographic-pin">${demographicValue.toFixed(1)}%</span>`].join(''),
-          iconSize: hasMetric && demographicValue !== undefined ? [105, 27] : hasMetric || demographicValue !== undefined ? [67, 27] : [13, 13],
-        }),
-        title: `View ${place.name}, ${place.state}`,
-        zIndexOffset: selected === place.id ? 1000 : 200,
-      }).on('click', () => select.current(place.id)).addTo(layer);
+      if (layers.churches) mark([place.coordinates[0] - 0.018, place.coordinates[1] + 0.024], 'place-poi church-poi', '✚', [19, 19]);
+      const value = layers.metrics ? countyMetrics?.housing[metric]?.estimate : undefined;
+      const share = layers.demographics ? countyIndex.get(place.countyId)?.demographics?.[demographic] : undefined;
+      const price = value == null ? '' : value >= 10000 ? `$${Math.round(value / 1000)}k` : `$${value.toLocaleString('en-US')}`;
+      const demographicLabel = share === undefined ? '' : `<span class="demographic-pin">${share.toFixed(1)}%</span>`;
+      const size: [number, number] = price && demographicLabel ? [106, 27] : price || demographicLabel ? [67, 27] : [10, 10];
+      mark(place.coordinates, `place-pin ${price || demographicLabel ? '' : 'place-dot'}`, price + demographicLabel, size);
     }
     return () => { layer.remove(); };
-  }, [counties, snapshot, matches, layers, metric, demographic, industry, selected]);
+  }, [counties, snapshot, matches, layers, metric, demographic, industry]);
 
-  return <div className="places-map" ref={container} role="region" aria-label="West Coast map with county and place layers" />;
+  return <div className="places-map" ref={container} role="region" aria-label="West Coast map with selectable counties" />;
 }

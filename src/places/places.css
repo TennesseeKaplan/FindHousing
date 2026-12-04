@@ -36,31 +36,20 @@
 .places-workspace { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(285px, 1fr); gap: 14px; align-items: stretch; }
 .places-map-panel, .places-results { min-width: 0; overflow: hidden; }
 .places-map-panel { display: flex; flex-direction: column; }
-.places-layers { padding: 10px 12px; min-height: 52px; display: flex; align-items: center; flex-wrap: wrap; gap: 7px 14px; }
-.places-switches { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 11px; }
-.places-switches .bp6-control { font-size: 12px; margin: 0; white-space: nowrap; }
-.places-switches .bp6-control input:checked ~ .bp6-control-indicator { background: #335946; }
-.places-layer-selects { display: flex; flex-wrap: wrap; gap: 6px; }
-.places-layer-selects select { font-size: 12px; max-width: min(100%, 225px); }
-.places-map-frame { position: relative; flex: 1; isolation: isolate; min-height: 495px; border-top: 1px solid var(--line); }
+.places-map-frame { position: relative; flex: 1; isolation: isolate; min-height: 560px; border-top: 1px solid var(--line); }
 .places-map { position: absolute; inset: 0; background: #dbe9e6; font-family: inherit; }
 .place-pin { display: flex; align-items: center; justify-content: center; gap: 4px; background: #fff; border-radius: 20px; border: 1px solid #adbaaf; color: #20392e; font-size: 12px; font-weight: 750; box-shadow: 0 2px 6px #20392e35; white-space: nowrap; }
-.place-pin:hover, .place-pin-selected, .place-dot { background: #315541; color: #fff; border-color: #315541; }
+.place-dot { background: #315541; color: #fff; border-color: #315541; }
 .place-dot { border: 2px solid #fff; }
 .demographic-pin { background: #faf1c7; color: #5a491f; padding: 1px 4px; border-radius: 6px; font-size: 11px; }
 .place-poi { display: grid; place-items: center; background: #496f58; color: #fff; border: 1px solid #fff; border-radius: 50%; font-size: 12px; }
 .church-poi { background: #695480; }
-.places-legend { position: absolute; z-index: 450; left: 12px; bottom: 22px; display: flex; flex-direction: column; gap: 4px; max-width: 190px; padding: 8px 10px; border: 1px solid #d6e0d7; border-radius: 8px; background: #fff; font-size: 11px; }
-.places-legend:empty { display: none; }
-.places-legend span { display: flex; align-items: center; gap: 5px; }
-.places-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; flex: none; }
-.legend-dem { background: #719bc6; }.legend-rep { background: #d78075; }.legend-jobs { background: #eeb973; }.legend-demo { background: #e3c96d; }
 .places-results { display: flex; flex-direction: column; min-height: 0; }
 .places-results-heading { padding: 13px 13px 10px; display: flex; gap: 6px; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); }
 .places-results-heading h2 { font-size: 26px; }
 .places-results-heading span { font-size: 12px; color: var(--muted); }
-.place-cards { display: grid; align-content: start; max-height: 502px; gap: 8px; padding: 9px; overflow: auto; }
-.place-card { border: 1px solid var(--line); border-radius: 9px; padding: 10px; background: #fbfcfa; }
+.place-cards { position: relative; display: grid; grid-auto-rows: max-content; align-content: start; max-height: 572px; gap: 8px; padding: 9px; overflow: auto; }
+.place-card { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #fbfcfa; }
 .place-card-title { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
 .place-card h3 { margin: 0; }
 .place-title-button { display: block; padding: 0; border: 0; background: transparent; font-weight: 750; font-size: 16px; text-align: left; }
@@ -92,3 +81,49 @@
   .places-filter-actions { flex-wrap: wrap; }
 }
 .place-state-label { text-align: center; color: #223f34; opacity: .75; font-weight: 850; font-size: 12px; letter-spacing: .12em; }
+
+
+.county-shape { cursor: pointer; transition: fill-opacity .15s, stroke-width .15s; }
+.county-shape:hover, .county-shape:focus-visible { stroke: #284e3b; stroke-width: 2.4; outline: none; }
+.county-shape.county-selected { stroke-width: 3.5; }
+.place-pin, .place-poi, .place-state-label { pointer-events: none; }
+.map-legend { position: absolute; z-index: 500; top: 12px; right: 12px; display: flex; align-items: flex-end; flex-direction: column; gap: 5px; }
+.map-legend .legend-trigger, .map-fit-button.bp6-button { background: #fff; box-shadow: 0 2px 8px #23483326; }
+.legend-controls { width: min(235px, 69vw); max-height: 365px; overflow: auto; background: #fff; border: 1px solid #d7e0d6; border-radius: 10px; padding: 5px 10px; box-shadow: 0 5px 16px #21473421; }
+.legend-controls > details + details { border-top: 1px solid #e7ede5; }
+.legend-controls summary { padding: 9px 0; font-weight: 690; cursor: pointer; }
+.legend-controls .bp6-control { margin: 0 0 7px; font-size: 12px; }
+.legend-controls .bp6-html-select { margin-bottom: 8px; }
+.legend-controls .bp6-html-select select { font-size: 12px; }
+.legend-nested { padding-left: 9px; }
+.legend-nested summary { font-size: 12px; padding: 5px 0; }
+.legend-options { display: grid; gap: 2px; margin-bottom: 5px; }
+.legend-options .bp6-button { justify-content: flex-start; text-align: left; white-space: normal; font-size: 11px; }
+.legend-election { display: flex; flex-wrap: wrap; gap: 5px; padding-bottom: 8px; }
+.legend-election button { display: flex; align-items: center; gap: 5px; background: #f5f8f3; border: 1px solid #dbe4d9; border-radius: 6px; padding: 5px; font-size: 11px; }
+.legend-election button[aria-pressed="true"] { border-color: #365c46; background: #e1ebdf; }
+.legend-election i { width: 9px; height: 9px; border-radius: 2px; }
+.legend-dem { background: #719bc6; }
+.legend-rep { background: #d78075; }
+.map-selection-label, .map-fit-button.bp6-button { position: absolute; z-index: 450; left: 12px; }
+.map-selection-label { top: 13px; max-width: 55%; padding: 6px 9px; border-radius: 6px; background: #234737; color: #fff; font-size: 12px; font-weight: 650; }
+.map-fit-button.bp6-button { bottom: 21px; }
+.results-stepper { display: flex; justify-content: space-between; align-items: center; gap: 5px; padding: 4px 12px; border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 650; }
+.county-summary { margin: 9px; padding: 10px; border: 1px solid #759e7c; border-radius: 8px; background: #edf5e9; }
+.place-card-active { border-color: #357054; box-shadow: inset 0 0 0 1px #357054; background: #f3f9ef; }
+.place-card-content { padding: 8px 11px 9px; }
+.place-card-photo { display: block; width: 100%; height: clamp(76px, 8vw, 123px); object-fit: cover; object-position: center 48%; }
+.place-card .place-facts { border-bottom: 0; }
+.place-card .place-facts dt { font-size: 11px; }
+.places-source { font-size: 10px; color: #597267; white-space: nowrap; font-weight: 570; }
+.place-dialog h3 .places-source { vertical-align: super; }
+.photo-source { font-size: 9px; color: #586d63; display: block; text-align: right; white-space: normal; }
+.place-detail-context { margin: 4px 0 9px; color: #62766a; font-size: 12px; }
+.place-dialog h3 { margin: 14px 0 5px; font-size: 16px; }
+.place-jobs { margin: 0; }
+.place-jobs div, .place-jobs-heading { display: grid; grid-template-columns: 1fr minmax(78px,auto) 48px; align-items: center; gap: 9px; padding: 7px 0; border-bottom: 1px solid #dbe4d9; }
+.place-jobs dd { margin: 0; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.place-jobs .job-share { color: #5c7165; font-size: 11px; }
+@media (max-width: 750px) { .places-map-frame { min-height: 390px; } .legend-controls { max-height: 275px; } }
+.place-jobs-heading { color: #5c7165; font-size: 11px; font-weight: 650; }
+.place-jobs-heading span:not(:first-child) { text-align: right; }

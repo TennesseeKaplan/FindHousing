@@ -28,3 +28,9 @@ The initial scope follows the workbook's ACS bulk and QCEW entries. The referenc
 Public downloads can be processed into versioned static snapshots. Map filtering, election shading, and comparison then run in the browser. A future shared town shortlist can use the same backend project as NYC Rentals with its own place identifiers. The pilot’s comparison selection is temporary. External provider credentials are unnecessary for this snapshot.
 
 Explore Places has its own HTML entry and frontend bundle under `/explore/`. NYC Rentals has its own entry at the site root. Framework dependencies are shared at build time.
+
+## Town photography
+
+Pilot thumbnails are resized WebP copies of Wikimedia Commons files. Each card links to its original and shows the author and license. The license metadata in `src/places/photos.json` applies to the corresponding thumbnail in `public/place-photos`, including share-alike where specified.
+
+For broader coverage, use a curated place-to-photo lookup keyed by Census place GEOID and Wikidata item. Use the Wikidata image property as a candidate and verify the Commons license and subject before publishing a thumbnail. The browser serves thumbnails from the site and only loads cards as needed. Places without a verified image can render a text-only card. [Wikidata image property](https://www.wikidata.org/wiki/Property:P18) · [Commons reuse](https://commons.wikimedia.org/wiki/Commons:Reusing_content_outside_Wikimedia)

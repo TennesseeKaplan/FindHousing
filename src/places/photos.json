@@ -1,0 +1,65 @@
+{
+  "aberdeen": {
+    "title": "Aberdeen, Washington",
+    "url": "https://commons.wikimedia.org/wiki/File:Aberdeen,_WA_-_Downtown_%26_Chehalis_River_from_Rt_101.jpg",
+    "credit": "Joe Mabel",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0"
+  },
+  "astoria": {
+    "title": "Astoria, Oregon",
+    "url": "https://commons.wikimedia.org/wiki/File:Astoria_Oregon.jpg",
+    "credit": "BeachcombersNW",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0"
+  },
+  "brookings": {
+    "title": "Brookings, Oregon",
+    "url": "https://commons.wikimedia.org/wiki/File:An_aerial_view_of_Brookings,_Oregon.jpg",
+    "credit": "Davist898",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  "coos-bay": {
+    "title": "Coos Bay, Oregon",
+    "url": "https://commons.wikimedia.org/wiki/File:Tioga_Building.jpg",
+    "credit": "DougMiller65",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  "crescent-city": {
+    "title": "Crescent City, California",
+    "url": "https://commons.wikimedia.org/wiki/File:Crescent_City,_CA.jpg",
+    "credit": "Mike",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0"
+  },
+  "eureka": {
+    "title": "Eureka, California",
+    "url": "https://commons.wikimedia.org/wiki/File:Humboldt_Bay_and_Eureka_aerial_view.jpg",
+    "credit": "Robert Campbell",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0"
+  },
+  "fort-bragg": {
+    "title": "Fort Bragg, California",
+    "url": "https://commons.wikimedia.org/wiki/File:Fort_Bragg_California_aerial_view.jpg",
+    "credit": "Robert Campbell",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0"
+  },
+  "newport": {
+    "title": "Newport, Oregon",
+    "url": "https://commons.wikimedia.org/wiki/File:Newport.jpg",
+    "credit": "Becherka",
+    "license": "Public domain",
+    "licenseUrl": ""
+  },
+  "port-angeles": {
+    "title": "Port Angeles, Washington",
+    "url": "https://commons.wikimedia.org/wiki/File:Port_Angeles_S.jpg",
+    "credit": "Sea Cow",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  }
+}
