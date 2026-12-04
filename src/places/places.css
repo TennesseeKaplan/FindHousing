@@ -82,7 +82,10 @@
 .county-shape { cursor: pointer; transition: fill-opacity .15s, stroke-width .15s; }
 .county-shape:hover, .county-shape:focus-visible { stroke: #284e3b; stroke-width: 2.4; outline: none; }
 .county-shape.county-selected { stroke-width: 3.5; }
-.place-poi, .place-state-label { pointer-events: none; }
+.place-state-label { pointer-events: none; }
+.poi-tooltip { max-width: 220px; white-space: normal; }
+.poi-tooltip p, .poi-popup .leaflet-popup-content p { margin: 3px 0; }
+.poi-popup a { display: inline-block; margin-top: 4px; }
 .map-fit-button.bp6-button { background: #fff; box-shadow: 0 2px 8px #23483326; }
 .map-selection-label, .map-fit-button.bp6-button { position: absolute; z-index: 450; left: 12px; }
 .map-selection-label { top: 13px; max-width: 55%; padding: 6px 9px; border-radius: 6px; background: #234737; color: #fff; font-size: 12px; font-weight: 650; }

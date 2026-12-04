@@ -70,15 +70,15 @@ export const places: Place[] = [
 ];
 
 export type PoiType = 'outdoors' | 'church';
-export const points: { name: string; type: PoiType; icon: string; coordinates: [number, number] }[] = [
+export const points: { name: string; description: string; type: PoiType; icon: string; coordinates: [number, number] }[] = [
   // Feature coordinates from the corresponding English Wikipedia articles.
-  { name: 'Olympic National Park', type: 'outdoors', icon: '▲', coordinates: [47.96916667, -123.49861111] },
-  { name: 'Haystack Rock', type: 'outdoors', icon: '≈', coordinates: [45.88444444, -123.96805556] },
-  { name: 'Oregon Dunes National Recreation Area', type: 'outdoors', icon: '▲', coordinates: [43.72416667, -124.1775] },
-  { name: 'Crater Lake', type: 'outdoors', icon: '≈', coordinates: [42.95, -122.1] },
-  { name: 'Redwood National and State Parks', type: 'outdoors', icon: '▲', coordinates: [41.3, -124] },
-  { name: 'Mendocino Headlands State Park', type: 'outdoors', icon: '▲', coordinates: [39.30833333, -123.80555556] },
-  { name: 'Mount Shasta', type: 'outdoors', icon: '▲', coordinates: [41.40919603, -122.19488836] },
+  { name: 'Olympic National Park', description: 'Mountain, rainforest, and Pacific coastline in Washington’s Olympic Peninsula.', type: 'outdoors', icon: '▲', coordinates: [47.96916667, -123.49861111] },
+  { name: 'Haystack Rock', description: 'Coastal sea stack off Cannon Beach, Oregon.', type: 'outdoors', icon: '≈', coordinates: [45.88444444, -123.96805556] },
+  { name: 'Oregon Dunes National Recreation Area', description: 'A stretch of coastal sand dunes along central Oregon.', type: 'outdoors', icon: '▲', coordinates: [43.72416667, -124.1775] },
+  { name: 'Crater Lake', description: 'A deep lake in a volcanic caldera in southern Oregon.', type: 'outdoors', icon: '≈', coordinates: [42.95, -122.1] },
+  { name: 'Redwood National and State Parks', description: 'Coast redwood forests and Pacific shoreline in Northern California.', type: 'outdoors', icon: '▲', coordinates: [41.3, -124] },
+  { name: 'Mendocino Headlands State Park', description: 'Coastal bluffs and trails around Mendocino, California.', type: 'outdoors', icon: '▲', coordinates: [39.30833333, -123.80555556] },
+  { name: 'Mount Shasta', description: 'A volcanic peak in Northern California’s Cascade Range.', type: 'outdoors', icon: '▲', coordinates: [41.40919603, -122.19488836] },
 ];
 
 export const metricBreaks: Record<Metric, number[]> = { home: [250000, 400000, 650000], rent: [1000, 1400, 1900], income: [50000, 70000, 100000] };

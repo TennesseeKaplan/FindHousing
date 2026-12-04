@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import type { FeatureCollection, Geometry } from 'geojson';
 import 'leaflet/dist/leaflet.css';
-import { metricBreaks, points } from './data';
+import { metricBreaks, places, points } from './data';
 import churches from './churches.json';
 import type { CountyProperties, Demographic, Metric, MetricsSnapshot, Place } from './data';
 
@@ -237,30 +237,56 @@ export function PlacesMap({ counties, snapshot, matches, layers, metric, demogra
     const instance = map.current;
     if (!instance) return;
     const labels = L.layerGroup().addTo(instance);
-    const markers = L.layerGroup().addTo(instance);
+    const markers = L.layerGroup();
     for (const [position, abbreviation] of stateLabels) {
       L.marker(position, {
         interactive: false, keyboard: false,
         icon: L.divIcon({ className: 'place-state-label', html: abbreviation, iconSize: [26, 16] }),
       }).addTo(labels);
     }
+    const outdoorPoints = layers.outdoors ? points.map(point => ({ ...point, search: point.name })) : [];
+    const churchPoints = layers.churches ? churches.map(point => {
+      const town = places.find(place => place.id === point.townId);
+      const locality = town ? `${town.name}, ${town.state}` : '';
+      return {
+        ...point,
+        icon: '+',
+        description: locality ? `Catholic church in ${locality}.` : 'Catholic church.',
+        search: [point.name, locality].filter(Boolean).join(' '),
+      };
+    }) : [];
+    for (const point of [...outdoorPoints, ...churchPoints]) {
+      const heading = document.createElement('strong');
+      heading.textContent = point.name;
+      const description = document.createElement('p');
+      description.textContent = point.description;
+      const preview = document.createElement('div');
+      preview.append(heading, description);
+
+      const details = preview.cloneNode(true) as HTMLDivElement;
+      const link = document.createElement('a');
+      link.href = `https://www.google.com/search?${new URLSearchParams({ q: point.search })}`;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = 'Search on Google';
+      details.append(link);
+
+      const marker = L.marker(point.coordinates as [number, number], {
+        alt: point.name,
+        icon: L.divIcon({
+          className: `place-poi${point.icon === '+' ? ' church-poi' : ''}`,
+          html: point.icon, iconSize: [14, 14],
+        }),
+      }).bindTooltip(preview, { direction: 'top', offset: [0, -7], className: 'poi-tooltip' })
+        .bindPopup(details, { offset: [0, -5], maxWidth: 240, className: 'poi-popup' })
+        .on('popupopen', () => marker.closeTooltip())
+        .on('add', () => marker.getElement()?.setAttribute('aria-label', point.name))
+        .addTo(markers);
+    }
     function showPoints() {
       if (!instance) return;
-      markers.clearLayers();
-      const zoom = instance.getZoom();
-      if (zoom < 7) return;
-      const outdoorPoints = layers.outdoors ? points : [];
-      const churchPoints = layers.churches ? churches.map(point => ({ ...point, icon: '+' })) : [];
-      for (const point of [...outdoorPoints, ...churchPoints]) {
-        const size = zoom >= 8 ? 13 : 10;
-        L.marker(point.coordinates as [number, number], {
-          interactive: false, keyboard: false, title: point.name,
-          icon: L.divIcon({
-            className: `place-poi${point.icon === '+' ? ' church-poi' : ''}`,
-            html: point.icon, iconSize: [size, size],
-          }),
-        }).addTo(markers);
-      }
+      if (instance.getZoom() >= 7) markers.addTo(instance);
+      else markers.remove();
     }
     showPoints();
     instance.on('zoomend', showPoints);
