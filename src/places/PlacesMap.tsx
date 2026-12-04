@@ -260,10 +260,11 @@ export function PlacesMap({ counties, snapshot, matches, layers, metric, demogra
       heading.textContent = point.name;
       const description = document.createElement('p');
       description.textContent = point.description;
-      const preview = document.createElement('div');
-      preview.append(heading, description);
+      const preview = document.createElement('span');
+      preview.textContent = point.name;
 
-      const details = preview.cloneNode(true) as HTMLDivElement;
+      const details = document.createElement('div');
+      details.append(heading, description);
       const link = document.createElement('a');
       link.href = `https://www.google.com/search?${new URLSearchParams({ q: point.search })}`;
       link.target = '_blank';
