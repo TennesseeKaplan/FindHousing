@@ -104,7 +104,6 @@ h2 { font: 500 31px/1.1 Georgia, "Times New Roman", serif; letter-spacing: -.035
 .mobile-toggle.bp6-button { display: none; }
 .empty.bp6-non-ideal-state { grid-column: 1 / -1; padding: 42px 15px; border: 1px dashed #cad6c7; border-radius: 11px; color: var(--muted); }
 .empty .bp6-heading { color: var(--ink); }
-.storage-warning { margin: 0 0 10px; }
 .housing-dialog.bp6-dialog { width: min(92vw, 515px); border-radius: 14px; background: #fff; color: var(--ink); }
 .housing-dialog .bp6-dialog-header { border-radius: 14px 14px 0 0; }
 .housing-dialog .bp6-dialog-header .bp6-heading { font: 500 25px/1.2 Georgia, "Times New Roman", serif; }

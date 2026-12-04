@@ -1,8 +1,29 @@
 import { useEffect, useState } from 'react';
+import { listings } from './listings';
 
 const endpoint = 'https://nkbdklmzclhfuqkjohbh.supabase.co/rest/v1';
 const publishableKey = 'sb_publishable_kYwIVK_AuNHbG1EmrlRbKg_-lJBbNBC';
 const listId = 'nyc-rentals';
+const legacySaveKey = 'findhousing:saved-rentals';
+const demoIds = new Set(listings.map(listing => listing.id));
+
+function readLegacySaves(): string[] {
+  try {
+    const stored: unknown = JSON.parse(localStorage.getItem(legacySaveKey) ?? '[]');
+    return Array.isArray(stored) ? stored.filter(id => typeof id === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveItems(key: string, ids: string[], signal?: AbortSignal) {
+  return request(key, 'shared_shortlist_items?on_conflict=shortlist_id,listing_id', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Prefer: 'resolution=ignore-duplicates,return=minimal' },
+    body: JSON.stringify(ids.map(id => ({ shortlist_id: listId, listing_id: id }))),
+    signal,
+  });
+}
 
 function readInviteKey() {
   const key = new URLSearchParams(window.location.hash.slice(1)).get('shortlist');
@@ -56,6 +77,17 @@ export function useShortlist() {
           setError('This shared shortlist link is invalid.');
           return;
         }
+        const previous = [...new Set(readLegacySaves().filter(id => demoIds.has(id)))];
+        if (previous.length && !controller.signal.aborted) {
+          await saveItems(key!, previous, controller.signal);
+          try {
+            const remaining = readLegacySaves().filter(id => !previous.includes(id));
+            if (remaining.length) localStorage.setItem(legacySaveKey, JSON.stringify(remaining));
+            else localStorage.removeItem(legacySaveKey);
+          } catch {
+            // A blocked browser store cannot be cleared. The import is idempotent.
+          }
+        }
         const response = await request(key!, `shared_shortlist_items?select=listing_id&shortlist_id=eq.${listId}`, options);
         const rows: { listing_id: string }[] = await response.json();
         if (!controller.signal.aborted) {
@@ -82,11 +114,7 @@ export function useShortlist() {
         });
         setIds(current => current?.filter(item => item !== id) ?? null);
       } else {
-        await request(key, 'shared_shortlist_items?on_conflict=shortlist_id,listing_id', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Prefer: 'resolution=ignore-duplicates,return=minimal' },
-          body: JSON.stringify({ shortlist_id: listId, listing_id: id }),
-        });
+        await saveItems(key, [id]);
         setIds(current => current?.includes(id) ? current : [...(current ?? []), id]);
       }
     } catch {

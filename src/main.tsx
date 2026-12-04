@@ -10,16 +10,6 @@ import { RentalMap } from './RentalMap';
 import { useShortlist } from './shortlist';
 import './style.css';
 
-const saveKey = 'findhousing:saved-rentals';
-function readSaved(): string[] {
-  try {
-    const data: unknown = JSON.parse(localStorage.getItem(saveKey) ?? '[]');
-    return Array.isArray(data) ? data.filter((id): id is string => typeof id === 'string') : [];
-  } catch {
-    return [];
-  }
-}
-
 function bedLabel(bedrooms: number | null) {
   if (bedrooms === null) return 'Beds unavailable';
   return bedrooms === 0 ? 'Studio' : `${bedrooms} bed`;
@@ -27,7 +17,7 @@ function bedLabel(bedrooms: number | null) {
 
 function App() {
   const shortlist = useShortlist();
-  const [view, setView] = useState<'explore' | 'saved' | 'shared'>(shortlist.hasInvite ? 'shared' : 'explore');
+  const [view, setView] = useState<'explore' | 'saved'>(shortlist.hasInvite ? 'saved' : 'explore');
   const [inviteCopied, setInviteCopied] = useState(false);
   const [mobileMap, setMobileMap] = useState(false);
   const [draft, setDraft] = useState('');
@@ -37,12 +27,15 @@ function App() {
   const [borough, setBorough] = useState('');
   const [noFee, setNoFee] = useState(false);
   const [sort, setSort] = useState('featured');
-  const [saved, setSaved] = useState(readSaved);
-  const [storageFailed, setStorageFailed] = useState(false);
+  const saved = shortlist.ids ?? [];
   const [selected, setSelected] = useState<string | null>(null);
   const [details, setDetails] = useState<RentalListing | null>(null);
   const [sources, setSources] = useState(false);
   const [liveEnabled, setLiveEnabled] = useState(false);
+  const [localApiAvailable, setLocalApiAvailable] = useState(false);
+  const [retrievedAt, setRetrievedAt] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [checkError, setCheckError] = useState('');
   const [remaining, setRemaining] = useState<number | null>(null);
   const [zip, setZip] = useState('');
   const [activeZip, setActiveZip] = useState<string | null>(null);
@@ -57,42 +50,40 @@ function App() {
   }, []);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(saveKey, JSON.stringify(saved));
-    } catch {
-      setStorageFailed(true);
-    }
-  }, [saved]);
-
-  useEffect(() => {
     if (!import.meta.env.DEV || !sources) return;
     const request = new AbortController();
     fetch('/api/rentcast/status', { signal: request.signal }).then(response => {
       if (!response.ok) throw new Error();
       return response.json();
     }).then(status => {
+      setLocalApiAvailable(true);
       setLiveEnabled(status.enabled === true);
       setRemaining(status.remaining);
     }).catch(() => {
-      if (!request.signal.aborted) setLiveEnabled(false);
+      if (!request.signal.aborted) {
+        setLocalApiAvailable(false);
+        setLiveEnabled(false);
+      }
     });
     return () => request.abort();
   }, [sources]);
 
-  async function refreshRentals() {
+  async function loadRentals(live: boolean) {
     setRefreshing(true);
     setLiveMessage('');
     const requestedZip = zip.trim();
     try {
-      const response = await fetch(`/api/rentcast/refresh?zip=${encodeURIComponent(requestedZip)}`, {
+      const action = live ? 'refresh' : 'cache';
+      const response = await fetch(`/api/rentcast/${action}?zip=${encodeURIComponent(requestedZip)}`, live ? {
         method: 'POST',
         headers: { 'X-FindHousing-Refresh': '1' },
-      });
+      } : undefined);
       const data = await response.json();
       if (typeof data.remaining === 'number') setRemaining(data.remaining);
       if (!response.ok) throw new Error(data.error ?? 'Could not refresh rentals.');
       setLiveBatches(previous => ({ ...previous, [requestedZip]: data.listings }));
       setActiveZip(requestedZip);
+      setRetrievedAt(data.retrievedAt);
       clearFilters();
       changeView('explore');
       closeDialog();
@@ -103,14 +94,37 @@ function App() {
     }
   }
 
+  async function checkAvailability(listing: RentalListing) {
+    if (!activeZip || checking) return;
+    const listingZip = activeZip;
+    setChecking(true);
+    setCheckError('');
+    try {
+      const search = new URLSearchParams({ zip: listingZip, id: listing.id });
+      const response = await fetch(`/api/rentcast/check-availability?${search}`, {
+        method: 'POST',
+        headers: { 'X-FindHousing-Refresh': '1' },
+      });
+      const data = await response.json();
+      if (typeof data.remaining === 'number') setRemaining(data.remaining);
+      if (!response.ok) throw new Error(data.error ?? 'Availability could not be confirmed.');
+      setLiveBatches(current => ({
+        ...current,
+        [listingZip]: current[listingZip].map(item => item.id === listing.id ? data.listing : item),
+      }));
+      setDetails(current => current?.id === listing.id ? data.listing : current);
+    } catch (error) {
+      setCheckError(error instanceof Error ? error.message : 'Availability could not be confirmed.');
+    } finally {
+      setChecking(false);
+    }
+  }
+
   const results = useMemo(() => {
     const search = query.trim().toLowerCase();
-    if (view === 'shared') return listings.filter(listing => shortlist.ids?.includes(listing.id));
-    const candidates = view === 'saved'
-      ? [...new Map([...listings, ...Object.values(liveBatches).flat()].map(listing => [listing.id, listing])).values()]
-      : activeZip ? liveBatches[activeZip] : listings;
+    const candidates = view === 'saved' || !activeZip ? listings : liveBatches[activeZip];
     const filtered = candidates.filter(listing => {
-      if (view === 'saved') return saved.includes(listing.id);
+      if (view === 'saved') return shortlist.ids?.includes(listing.id);
       const location = `${listing.address} ${listing.neighborhood ?? ''} ${listing.borough} new york city nyc`.toLowerCase();
       return search.split(/\s+/).every(term => location.includes(term))
         && (!budget || listing.rent <= Number(budget))
@@ -121,13 +135,9 @@ function App() {
     if (sort === 'low') filtered.sort((a, b) => a.rent - b.rent);
     if (sort === 'high') filtered.sort((a, b) => b.rent - a.rent);
     return filtered;
-  }, [view, saved, query, budget, borough, beds, noFee, sort, activeZip, liveBatches, shortlist.ids]);
+  }, [view, query, budget, borough, beds, noFee, sort, activeZip, liveBatches, shortlist.ids]);
 
   const activeSelection = results.some(listing => listing.id === selected) ? selected : null;
-
-  function toggleSaved(id: string) {
-    setSaved(current => current.includes(id) ? current.filter(value => value !== id) : [...current, id]);
-  }
 
   function clearFilters() {
     setDraft('');
@@ -140,7 +150,7 @@ function App() {
   }
 
   function changeView(next: typeof view) {
-    if (next === 'shared') shortlist.refresh();
+    if (next === 'saved') shortlist.refresh();
     setView(next);
     setSelected(null);
     setMobileMap(false);
@@ -157,7 +167,6 @@ function App() {
       <nav aria-label="Main navigation">
         <Button variant="minimal" aria-current={view === 'explore' ? 'page' : undefined} onClick={() => changeView('explore')} icon="map-marker">NYC Rentals</Button>
         <Button variant="minimal" aria-current={view === 'saved' ? 'page' : undefined} onClick={() => changeView('saved')} icon="heart">Saved <span className="desktop-only">Properties</span>{saved.length > 0 && <span className="saved-count">{saved.length}</span>}</Button>
-        <Button variant="minimal" aria-current={view === 'shared' ? 'page' : undefined} onClick={() => changeView('shared')} icon="people">Shared</Button>
       </nav>
       <Button className="sources" variant="minimal" icon="layers" aria-label="Data Sources" onClick={() => setSources(true)}><span className="source-text">Data Sources</span></Button>
     </header>
@@ -166,7 +175,7 @@ function App() {
       <div className="intro">
         <div>
           <div className="location-label"><Icon name="pin" size={14} /> NEW YORK CITY, NY</div>
-          <h1>{view === 'explore' ? 'Find your NYC apartment.' : view === 'saved' ? 'Saved properties' : 'Shared shortlist'}</h1>
+          <h1>{view === 'explore' ? 'Find your NYC apartment.' : 'Saved properties'}</h1>
         </div>
         <Button className="demo-label" variant="minimal" icon="database" onClick={() => setSources(true)}>{activeZip ? `RentCast · ${activeZip}` : 'Demo listings'}</Button>
       </div>
@@ -193,11 +202,12 @@ function App() {
         <section className="results" aria-label="Rental results">
           <div className="results-heading">
             <div>
-              <h2>{view === 'explore' ? (borough || 'NYC rentals') : view === 'saved' ? 'Your shortlist' : 'Shared apartments'}</h2>
+              <h2>{view === 'explore' ? (borough || 'NYC rentals') : 'Your shortlist'}</h2>
               <div className="result-count" aria-live="polite">{results.length} {results.length === 1 ? 'apartment' : 'apartments'}{view === 'explore' ? ' found' : ' saved'}</div>
+              {view === 'explore' && activeZip && retrievedAt && <div className="result-count">Last ZIP fetch {new Date(retrievedAt).toLocaleString()}</div>}
             </div>
-            {view === 'shared' ? shortlist.ids && <div className="shared-actions">
-              <Button variant="minimal" icon="refresh" aria-label="Refresh shared shortlist" onClick={shortlist.refresh} />
+          {view === 'saved' ? shortlist.ids && <div className="shared-actions">
+              <Button variant="minimal" icon="refresh" aria-label="Refresh saved properties" onClick={shortlist.refresh} />
               <Button variant="outlined" icon="link" text={inviteCopied ? 'Copied' : 'Copy invite'} onClick={async () => {
                 try {
                   await navigator.clipboard.writeText(window.location.href);
@@ -208,37 +218,36 @@ function App() {
               }} />
             </div> : <label className="sort"><span>Sort by</span><HTMLSelect aria-label="Sort listings" value={sort} onChange={event => setSort(event.target.value)}><option value="featured">Featured</option><option value="low">Price · low to high</option><option value="high">Price · high to low</option></HTMLSelect></label>}
           </div>
-          {storageFailed && <Callout className="storage-warning" intent="warning" role="status">Browser storage is unavailable. Saves last for this visit.</Callout>}
-          {view === 'shared' && shortlist.error && <Callout intent="warning" role="status">{shortlist.error}</Callout>}
+          {!details && shortlist.error && <Callout intent="warning" role="status">{shortlist.error}</Callout>}
           <div className="cards">
             {results.map(listing => <article key={listing.id} ref={node => { if (node) cardElements.current.set(listing.id, node); else cardElements.current.delete(listing.id); }}>
               <Card className={`card ${activeSelection === listing.id ? 'active-card' : ''}`}>
                 <div className="photo">
                   {listing.photo ? <img src={listing.photo} alt="" loading="lazy" /> : <div className="photo-placeholder"><Icon name="logo" size={33} /><span>Photo unavailable</span></div>}
                   {listing.noFee && <Tag className="no-fee" intent="success" minimal>No fee</Tag>}
-                  <Button variant="minimal" className={`favorite ${saved.includes(listing.id) ? 'is-saved' : ''}`} onClick={() => toggleSaved(listing.id)} aria-label={`Save ${listing.address}`} aria-pressed={saved.includes(listing.id)}><Icon name="heart" size={17} /></Button>
+                  <Button variant="minimal" className={`favorite ${saved.includes(listing.id) ? 'is-saved' : ''}`} disabled={listing.source !== 'demo' || !shortlist.ids || shortlist.pending} onClick={() => void shortlist.toggle(listing.id)} aria-label={`${saved.includes(listing.id) ? 'Remove' : 'Save'} ${listing.address}`} aria-pressed={saved.includes(listing.id)}><Icon name="heart" size={17} /></Button>
                 </div>
                 <div className="card-body">
                   <div className="price">{dollars.format(listing.rent)}<span> / mo</span></div>
-                  <button className="card-link" onClick={() => { setSelected(listing.id); setDetails(listing); }}>{listing.address}</button>
+                  <button className="card-link" onClick={() => { setSelected(listing.id); setCheckError(''); setDetails(listing); }}>{listing.address}</button>
                   <p className="neighborhood">{[listing.neighborhood, listing.borough].filter(Boolean).join(', ')}</p>
                   <p className="specs">{bedLabel(listing.bedrooms)}{listing.bathrooms !== null && <><span>·</span>{listing.bathrooms} bath</>}{listing.squareFeet && <><span>·</span>{listing.squareFeet.toLocaleString('en-US')} sq ft</>}</p>
                 </div>
               </Card>
             </article>)}
-            {view === 'shared' && results.length === 0 && <NonIdealState
+            {view === 'saved' && results.length === 0 && <NonIdealState
               className="empty"
               icon="people"
-              title={shortlist.ids ? 'The shared shortlist is empty' : shortlist.hasInvite && !shortlist.error ? 'Loading shared shortlist' : 'Open your shortlist invite'}
-              description={shortlist.ids ? 'Open a listing and choose Save to Shared.' : undefined}
+              title={shortlist.ids ? 'Your shortlist is empty' : shortlist.hasInvite && !shortlist.error ? 'Loading saved properties' : 'Open your shortlist invite'}
+              description={shortlist.ids ? 'Use the heart on a card or save from its details.' : undefined}
               action={shortlist.ids ? <Button className="primary" intent="primary" onClick={() => changeView('explore')} text="Explore rentals" /> : undefined}
             />}
-            {view !== 'shared' && results.length === 0 && <NonIdealState
+            {view === 'explore' && results.length === 0 && <NonIdealState
               className="empty"
-              icon={view === 'saved' ? 'heart' : 'search'}
-              title={view === 'saved' ? 'Your shortlist is empty' : 'No apartments match'}
-              description={view === 'saved' ? 'Save an apartment using the heart on its listing card.' : 'Try a different location or widen your filters.'}
-              action={<Button className="primary" intent="primary" onClick={view === 'saved' ? () => changeView('explore') : clearFilters} text={view === 'saved' ? 'Explore rentals' : 'Clear filters'} />}
+              icon="search"
+              title="No apartments match"
+              description="Try a different location or widen your filters."
+              action={<Button className="primary" intent="primary" onClick={clearFilters} text="Clear filters" />}
             />}
           </div>
         </section>
@@ -271,27 +280,40 @@ function App() {
             <div><dt>Location</dt><dd>{details.coordinates ? <a href={`https://www.openstreetmap.org/?mlat=${details.coordinates[0]}&mlon=${details.coordinates[1]}#map=17/${details.coordinates.join('/')}`} target="_blank" rel="noreferrer">View on map</a> : 'Unavailable'}</dd></div>
           </dl>
           <div className="listing-actions">
-            {details.source === 'demo' && <Button className="primary" intent="primary" icon="people" disabled={!shortlist.ids || shortlist.pending}
+            {details.source === 'demo' && <Button className="primary" intent="primary" icon="heart" disabled={!shortlist.ids || shortlist.pending}
               onClick={() => void shortlist.toggle(details.id)}
-              text={shortlist.ids?.includes(details.id) ? 'Remove from Shared' : 'Save to Shared'} />}
-            <Button variant="outlined" icon="heart" onClick={() => toggleSaved(details.id)}
-              text={saved.includes(details.id) ? 'Remove from saved' : 'Save apartment'} />
+              text={shortlist.ids?.includes(details.id) ? 'Remove from saved' : 'Save apartment'} />}
           </div>
-          {details.source === 'demo' && !shortlist.hasInvite && <p className="shared-help">Open your shortlist invite link to save this apartment to Shared.</p>}
+          {details.source === 'demo' && !shortlist.hasInvite && <p className="shared-help">Open your invite link to save this apartment.</p>}
+          {details.source === 'rentcast' && <section className="live-source">
+            <h3>Availability</h3>
+            <p>{details.availability === 'active' ? 'Reported active' : details.availability === 'inactive' ? 'Reported inactive' : 'Status unavailable'}</p>
+            {details.observedAt && <p>Retrieved {new Date(details.observedAt).toLocaleString()}</p>}
+            {details.checkedAt && <p>Availability checked {new Date(details.checkedAt).toLocaleString()}</p>}
+            {liveEnabled && <Button intent="primary" className="primary" loading={checking} disabled={remaining === 0} text="Check availability" onClick={() => void checkAvailability(details)} />}
+            {liveEnabled && <p className="shared-help">Uses one RentCast request. {remaining} remaining.</p>}
+            {checkError && <Callout className="live-error" intent="warning" role="alert">{checkError}</Callout>}
+          </section>}
           {details.source === 'demo' && shortlist.error && <Callout intent="warning" role="status">{shortlist.error}</Callout>}
         </>}
         {sources && <>
           <p><strong>Demo listings.</strong> All apartment records are fictional. Interior photos from Unsplash illustrate the listings.</p>
           <p><strong>Maps.</strong> Street tiles are from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>. The offline borough outlines come from <a href="https://github.com/dwillis/nyc-maps">NYC Maps</a>.</p>
-          <p><strong>Saved properties.</strong> Your shortlist is stored in this browser. Live listing details reappear after you fetch their ZIP code again.</p>
+          <p><strong>Saved properties.</strong> Everyone with the invite can see and edit the same saved demo listings.</p>
           {import.meta.env.DEV && <section className="live-source">
             <h3>RentCast</h3>
-            {liveEnabled ? <form onSubmit={event => { event.preventDefault(); void refreshRentals(); }}>
+            {localApiAvailable ? <form onSubmit={event => {
+              event.preventDefault();
+              void loadRentals((event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'live');
+            }}>
               <label className="zip-field">NYC ZIP code <InputGroup value={zip} onChange={event => setZip(event.target.value)} inputMode="numeric" pattern="[0-9]{5}" maxLength={5} required placeholder="11211" /></label>
-              <p>{remaining} requests remaining in the local budget.</p>
-              <Button className="primary" intent="primary" type="submit" loading={refreshing} text="Fetch live rentals" />
+              <p>{remaining} requests remaining in the local budget. Loading cached rentals uses zero calls.</p>
+              <div className="listing-actions">
+                <Button variant="outlined" type="submit" value="cached" disabled={refreshing} text="Load cached rentals" />
+                <Button className="primary" intent="primary" type="submit" value="live" loading={refreshing} disabled={!liveEnabled || remaining === 0} text="Fetch live rentals" />
+              </div>
               {liveMessage && <Callout className="live-error" intent="danger" role="alert">{liveMessage}</Callout>}
-            </form> : <p>Enable RentCast on the local API to fetch live rentals.</p>}
+            </form> : <p>Start the local API to load cached or live rentals.</p>}
             {activeZip && <Button className="switch-demo" variant="minimal" onClick={() => { setActiveZip(null); clearFilters(); closeDialog(); }} text="Switch to demo listings" />}
           </section>}
         </>}

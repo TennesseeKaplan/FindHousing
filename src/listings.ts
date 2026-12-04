@@ -13,6 +13,9 @@ export interface RentalListing {
   squareFeet: number | null;
   noFee: boolean | null;
   photo: string | null;
+  observedAt?: string;
+  checkedAt?: string;
+  availability?: 'active' | 'inactive' | 'unknown';
 }
 
 const samples: (Omit<RentalListing, 'type' | 'source' | 'propertyId' | 'photo'> & { photo: string })[] = [
