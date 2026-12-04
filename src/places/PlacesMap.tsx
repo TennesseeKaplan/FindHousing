@@ -3,7 +3,7 @@ import L from 'leaflet';
 import type { FeatureCollection, Geometry } from 'geojson';
 import 'leaflet/dist/leaflet.css';
 import { demographics, points } from './data';
-import type { CountyProperties, Demographic, Industry, Metric, Place } from './data';
+import type { CountyProperties, Demographic, Industry, Metric, MetricsSnapshot, Place } from './data';
 
 export type CountyCollection = FeatureCollection<Geometry, CountyProperties>;
 
@@ -18,8 +18,9 @@ export interface MapLayers {
 
 const coastBounds = L.latLngBounds([37.4, -126], [49.1, -117]);
 
-export function PlacesMap({ counties, matches, layers, metric, demographic, industry, selected, onSelect }: {
+export function PlacesMap({ counties, snapshot, matches, layers, metric, demographic, industry, selected, onSelect }: {
   counties: CountyCollection | null;
+  snapshot: MetricsSnapshot | null;
   matches: Place[];
   layers: MapLayers;
   metric: Metric;
@@ -101,9 +102,11 @@ export function PlacesMap({ counties, matches, layers, metric, demographic, indu
       }
     }
     for (const place of matches) {
-      if (layers.industry) {
+      const countyMetrics = snapshot?.counties[place.countyId];
+      const jobs = countyMetrics?.privateJobs?.[industry];
+      if (layers.industry && jobs != null) {
         L.circleMarker(place.coordinates, {
-          radius: 11 + Math.min(20, Math.sqrt(place.jobs[industry]) / 4),
+          radius: 11 + Math.min(20, Math.sqrt(jobs) / 4),
           color: '#8e5926', weight: 1.5, fillColor: '#eeb973', fillOpacity: 0.38, interactive: false,
         }).addTo(layer);
       }
@@ -114,21 +117,22 @@ export function PlacesMap({ counties, matches, layers, metric, demographic, indu
           title: place.parish,
         }).bindTooltip(place.parish).addTo(layer);
       }
-      const value = place[metric];
+      const value = countyMetrics?.housing[metric]?.estimate;
+      const hasMetric = layers.metrics && value != null;
       const demographicValue = layers.demographics ? countyIndex.get(place.countyId)?.demographics?.[demographic] : undefined;
-      const label = value >= 10000 ? `$${Math.round(value / 1000)}k` : `$${value.toLocaleString('en-US')}`;
+      const label = value == null ? '' : value >= 10000 ? `$${Math.round(value / 1000)}k` : `$${value.toLocaleString('en-US')}`;
       L.marker(place.coordinates, {
         icon: L.divIcon({
-          className: `place-pin ${selected === place.id ? 'place-pin-selected' : ''} ${layers.metrics || demographicValue !== undefined ? '' : 'place-dot'}`,
-          html: [layers.metrics ? label : '', demographicValue === undefined ? '' : `<span class="demographic-pin">${demographicValue.toFixed(1)}%</span>`].join(''),
-          iconSize: layers.metrics && demographicValue !== undefined ? [105, 27] : layers.metrics || demographicValue !== undefined ? [67, 27] : [13, 13],
+          className: `place-pin ${selected === place.id ? 'place-pin-selected' : ''} ${hasMetric || demographicValue !== undefined ? '' : 'place-dot'}`,
+          html: [hasMetric ? label : '', demographicValue === undefined ? '' : `<span class="demographic-pin">${demographicValue.toFixed(1)}%</span>`].join(''),
+          iconSize: hasMetric && demographicValue !== undefined ? [105, 27] : hasMetric || demographicValue !== undefined ? [67, 27] : [13, 13],
         }),
         title: `View ${place.name}, ${place.state}`,
         zIndexOffset: selected === place.id ? 1000 : 200,
       }).on('click', () => select.current(place.id)).addTo(layer);
     }
     return () => { layer.remove(); };
-  }, [counties, matches, layers, metric, demographic, industry, selected]);
+  }, [counties, snapshot, matches, layers, metric, demographic, industry, selected]);
 
   return <div className="places-map" ref={container} role="region" aria-label="West Coast map with county and place layers" />;
 }

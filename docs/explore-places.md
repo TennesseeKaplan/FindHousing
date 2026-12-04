@@ -7,11 +7,23 @@ Open [the West Coast pilot](https://tennesseekaplan.github.io/FindHousing/explor
 - County geometry uses the 2025 Census cartographic boundaries at 1:5,000,000 scale. [Cartographic boundary files](https://www.census.gov/geographies/mapping-files/time-series/geo/cartographic-boundary.2025.html)
 - The 2024 presidential layer uses county returns from MIT Election Data and Science Lab via Election Data. It groups candidate votes by five-digit county FIPS, calculates the winning party margin against reported candidate votes, and leaves unmatched geography blank. [Election dataset](https://electiondata.dev/datasets/county-president/)
 - County age and race or Hispanic origin shares use the 2020–2024 ACS 5-year estimates. Age comes from B01001. Race and Hispanic origin come from the mutually exclusive B03002 groups. Hispanic or Latino includes people of any race. Other race labels are non-Hispanic. [ACS downloads](https://www.census.gov/programs-surveys/acs/data/summary-file.2024.html)
-- Housing values, rent, income, industry counts, parish and outdoors markers, and distances are illustrative. They make the search testable before those imports are configured.
+- Housing and income use ACS B25077 (median owner-occupied home value), B25064 (median gross rent), and B19013 (median household income). The snapshot covers 3,144 county equivalents across the 50 states and DC and retains published margins of error. [ACS 2024 5-year table files](https://www2.census.gov/programs-surveys/acs/summary_file/2024/table-based-SF/data/5YRData/)
+- The nine pilot counties have 2025 QCEW annual average employment for private employers in the five listed sectors. Figures cover jobs by workplace county. Suppressed or absent sector counts appear as unavailable. [BLS QCEW downloads](https://www.bls.gov/cew/downloadable-data-files.htm)
+- Parish and outdoors markers and the distances used by the coastal search are illustrative.
 
 ## Connect real sources
 
-The two inputs are the county GeoJSON in `src/places/west-coast-counties.geojson` and the town-and-feature snapshot in `src/places/data.ts`. Keep the county FIPS as a string so leading zeros survive joins. Each town supplies its anchor coordinates and county FIPS. Join housing and income from Census and HUD, employment from county-level BLS QCEW, and use NOAA and open feature geometries to calculate distances from the town anchor. Preserve source periods, unavailable estimates, and straight-line units when replacing the fixtures. [HUD rent data](https://www.huduser.gov/portal/datasets/fmr.html) · [BLS QCEW](https://www.bls.gov/cew/downloadable-data-files.htm) · [NOAA shoreline](https://www.fisheries.noaa.gov/inport/item/60812) · [OpenStreetMap extracts](https://download.geofabrik.de/north-america/us/)
+The prototype reads three files. County geometry, elections, and demographics live in `src/places/west-coast-counties.geojson`. The validated housing and jobs snapshot is `src/places/county-metrics.json`. Town anchors and illustrative features live in `src/places/data.ts`. Keep FIPS as strings so leading zeros survive joins.
+
+To rebuild the housing and jobs snapshot, download `acsdt5y2024-b25077.dat`, `acsdt5y2024-b25064.dat`, and `acsdt5y2024-b19013.dat` from the ACS table directory above. Place the annual BLS area slices in a separate directory as `{county_fips}.csv`. The URLs follow `https://data.bls.gov/cew/data/api/2025/a/area/{county_fips}.csv`. Use the pilot FIPS codes in `src/places/data.ts`, or include additional counties. Run the importer from the repo root using Python 3.11 or later.
+
+```sh
+python scripts/build_place_metrics.py --acs-dir path/to/acs --qcew-dir path/to/qcew --output src/places/county-metrics.json
+```
+
+The importer checks state coverage, duplicate rows, BLS vintage and ownership, and suppressed values. The output includes SHA-256 hashes for all source files.
+
+The initial scope follows the workbook's ACS bulk and QCEW entries. The referenced `CODEX_IMPLEMENTATION.md` was not included with the workbook. Place-level ACS, current housing indices, the other workbook layers, and expansion of the map beyond the pilot still need integration. Review Zillow’s redistribution terms before shipping research series in the public snapshot. Replace the prototype distances with computations using NOAA shoreline and verified feature data. [Zillow Research terms and data](https://www.zillow.com/research/data/) · [NOAA shoreline](https://www.fisheries.noaa.gov/inport/item/60812) · [OpenStreetMap extracts](https://download.geofabrik.de/north-america/us/)
 
 Public downloads can be processed into versioned static snapshots. Map filtering, election shading, and comparison then run in the browser. A future shared town shortlist can use the same backend project as NYC Rentals with its own place identifiers. The pilot’s comparison selection is temporary. External provider credentials are unnecessary for this snapshot.
 
