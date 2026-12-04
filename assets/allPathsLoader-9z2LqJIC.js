@@ -1,0 +1,2 @@
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./allPaths-Dx-xv1nV.js","./leaflet-BsDMwMQC.js","./leaflet-DIrOdbBb.css","./paths-CE_p_E38.js","./paths-DUjbzGUt.js"])))=>i.map(i=>d[i]);
+import{h as e}from"./leaflet-BsDMwMQC.js";var t=async(t,n)=>{let{getIconPaths:r}=await e(async()=>{let{getIconPaths:e}=await import(`./allPaths-Dx-xv1nV.js`);return{getIconPaths:e}},__vite__mapDeps([0,1,2,3,4]),import.meta.url);return r(t,n)};export{t as allPathsLoader};

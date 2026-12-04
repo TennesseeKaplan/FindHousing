@@ -1,1 +1,0 @@
-import{g as e,h as t}from"./leaflet-DUdGIKbv.js";import{t as n}from"./paths-DhgkuI4O.js";import{t as r}from"./paths-Cgsyc_YI.js";function i(i,a){let o=e(i);return a===t.STANDARD?n[o]:r[o]}export{i as getIconPaths};

@@ -1,2 +1,0 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./allPaths-BLHdPOEN.js","./leaflet-DUdGIKbv.js","./leaflet-DIrOdbBb.css","./paths-DhgkuI4O.js","./paths-Cgsyc_YI.js"])))=>i.map(i=>d[i]);
-import{m as e}from"./leaflet-DUdGIKbv.js";var t=async(t,n)=>{let{getIconPaths:r}=await e(async()=>{let{getIconPaths:e}=await import(`./allPaths-BLHdPOEN.js`);return{getIconPaths:e}},__vite__mapDeps([0,1,2,3,4]),import.meta.url);return r(t,n)};export{t as allPathsLoader};
