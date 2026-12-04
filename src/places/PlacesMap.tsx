@@ -248,15 +248,16 @@ export function PlacesMap({ counties, snapshot, matches, layers, metric, demogra
       if (!instance) return;
       markers.clearLayers();
       const zoom = instance.getZoom();
-      const outdoorPoints = layers.outdoors && zoom >= 5 ? points : [];
-      const churchPoints = layers.churches && zoom >= 7 ? churches.map(point => ({ ...point, icon: '+' })) : [];
+      if (zoom < 7) return;
+      const outdoorPoints = layers.outdoors ? points : [];
+      const churchPoints = layers.churches ? churches.map(point => ({ ...point, icon: '+' })) : [];
       for (const point of [...outdoorPoints, ...churchPoints]) {
-        const size = zoom >= 8 ? 13 : zoom >= 7 ? 10 : 5;
+        const size = zoom >= 8 ? 13 : 10;
         L.marker(point.coordinates as [number, number], {
           interactive: false, keyboard: false, title: point.name,
           icon: L.divIcon({
             className: `place-poi${point.icon === '+' ? ' church-poi' : ''}`,
-            html: zoom >= 7 ? point.icon : '', iconSize: [size, size],
+            html: point.icon, iconSize: [size, size],
           }),
         }).addTo(markers);
       }

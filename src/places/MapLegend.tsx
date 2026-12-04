@@ -102,7 +102,7 @@ export function MapLegend({ layers, onLayer, metric, onMetric, demographic, onDe
           <small>Denser dots represent higher values.</small>
           <small>Breaks: {metricBreaks[metric].map(value => `$${value.toLocaleString('en-US')}`).join(' · ')}</small>
         </div>}
-        {layers.outdoors && <span><i className="key-outdoors">▲</i>Outdoor places</span>}
+        {layers.outdoors && <span><i className="key-outdoors">▲</i>Outdoor places · zoom in</span>}
         {layers.churches && <span><i className="key-church">✚</i>Catholic churches · zoom in</span>}
         {!Object.values(layers).some(Boolean) && <span><i className="key-base" />County boundaries</span>}
       </div>
