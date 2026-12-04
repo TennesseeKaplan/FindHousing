@@ -16,6 +16,11 @@ function readSaved(): string[] {
   }
 }
 
+function bedLabel(bedrooms: number | null) {
+  if (bedrooms === null) return 'Beds unavailable';
+  return bedrooms === 0 ? 'Studio' : `${bedrooms} bed`;
+}
+
 function App() {
   const [view, setView] = useState<'explore' | 'saved'>('explore');
   const [mobileMap, setMobileMap] = useState(false);
@@ -31,6 +36,13 @@ function App() {
   const [selected, setSelected] = useState<string | null>(null);
   const [details, setDetails] = useState<RentalListing | null>(null);
   const [sources, setSources] = useState(false);
+  const [liveEnabled, setLiveEnabled] = useState(false);
+  const [remaining, setRemaining] = useState<number | null>(null);
+  const [zip, setZip] = useState('');
+  const [activeZip, setActiveZip] = useState<string | null>(null);
+  const [liveBatches, setLiveBatches] = useState<Record<string, RentalListing[]>>({});
+  const [refreshing, setRefreshing] = useState(false);
+  const [liveMessage, setLiveMessage] = useState('');
   const dialog = useRef<HTMLDialogElement>(null);
   const cardElements = useRef(new Map<string, HTMLElement>());
   const selectMarker = useCallback((id: string) => {
@@ -52,21 +64,63 @@ function App() {
     else dialog.current?.close();
   }, [details, sources]);
 
+  useEffect(() => {
+    if (!import.meta.env.DEV || !sources) return;
+    const request = new AbortController();
+    fetch('/api/rentcast/status', { signal: request.signal }).then(response => {
+      if (!response.ok) throw new Error();
+      return response.json();
+    }).then(status => {
+      setLiveEnabled(status.enabled === true);
+      setRemaining(status.remaining);
+    }).catch(() => {
+      if (!request.signal.aborted) setLiveEnabled(false);
+    });
+    return () => request.abort();
+  }, [sources]);
+
+  async function refreshRentals() {
+    setRefreshing(true);
+    setLiveMessage('');
+    const requestedZip = zip.trim();
+    try {
+      const response = await fetch(`/api/rentcast/refresh?zip=${encodeURIComponent(requestedZip)}`, {
+        method: 'POST',
+        headers: { 'X-FindHousing-Refresh': '1' },
+      });
+      const data = await response.json();
+      if (typeof data.remaining === 'number') setRemaining(data.remaining);
+      if (!response.ok) throw new Error(data.error ?? 'Could not refresh rentals.');
+      setLiveBatches(previous => ({ ...previous, [requestedZip]: data.listings }));
+      setActiveZip(requestedZip);
+      clearFilters();
+      changeView('explore');
+      closeDialog();
+    } catch (error) {
+      setLiveMessage(error instanceof Error ? error.message : 'Could not refresh rentals.');
+    } finally {
+      setRefreshing(false);
+    }
+  }
+
   const results = useMemo(() => {
     const search = query.trim().toLowerCase();
-    const filtered = listings.filter(listing => {
+    const candidates = view === 'saved'
+      ? [...new Map([...listings, ...Object.values(liveBatches).flat()].map(listing => [listing.id, listing])).values()]
+      : activeZip ? liveBatches[activeZip] : listings;
+    const filtered = candidates.filter(listing => {
       if (view === 'saved') return saved.includes(listing.id);
-      const location = `${listing.address} ${listing.neighborhood} ${listing.borough} new york city nyc`.toLowerCase();
+      const location = `${listing.address} ${listing.neighborhood ?? ''} ${listing.borough} new york city nyc`.toLowerCase();
       return search.split(/\s+/).every(term => location.includes(term))
         && (!budget || listing.rent <= Number(budget))
         && (!borough || listing.borough === borough)
-        && (!beds || (beds === '3' ? listing.bedrooms >= 3 : listing.bedrooms === Number(beds)))
+        && (!beds || (beds === '3' ? (listing.bedrooms ?? 0) >= 3 : listing.bedrooms === Number(beds)))
         && (!noFee || listing.noFee);
     });
     if (sort === 'low') filtered.sort((a, b) => a.rent - b.rent);
     if (sort === 'high') filtered.sort((a, b) => b.rent - a.rent);
     return filtered;
-  }, [view, saved, query, budget, borough, beds, noFee, sort]);
+  }, [view, saved, query, budget, borough, beds, noFee, sort, activeZip, liveBatches]);
 
   const activeSelection = results.some(listing => listing.id === selected) ? selected : null;
 
@@ -111,7 +165,7 @@ function App() {
           <div className="location-label"><Icon name="pin" size={14} /> NEW YORK CITY, NY</div>
           <h1>{view === 'explore' ? 'Find your NYC apartment.' : 'Saved properties'}</h1>
         </div>
-        <button className="demo-label" onClick={() => setSources(true)}><span /> Demo listings</button>
+        <button className="demo-label" onClick={() => setSources(true)}><span /> {activeZip ? `RentCast · ${activeZip}` : 'Demo listings'}</button>
       </div>
 
       {view === 'explore' && <form className="filters" onSubmit={event => { event.preventDefault(); setQuery(draft); }}>
@@ -145,15 +199,15 @@ function App() {
           <div className="cards">
             {results.map(listing => <article key={listing.id} ref={node => { if (node) cardElements.current.set(listing.id, node); else cardElements.current.delete(listing.id); }} className={`card ${activeSelection === listing.id ? 'active-card' : ''}`}>
               <div className="photo">
-                <img src={listing.photo} alt="" loading="lazy" />
+                {listing.photo ? <img src={listing.photo} alt="" loading="lazy" /> : <div className="photo-placeholder"><Icon name="logo" size={33} /><span>Photo unavailable</span></div>}
                 {listing.noFee && <span className="no-fee">NO FEE</span>}
                 <button className={`favorite ${saved.includes(listing.id) ? 'is-saved' : ''}`} onClick={() => toggleSaved(listing.id)} aria-label={`Save ${listing.address}`} aria-pressed={saved.includes(listing.id)}><Icon name="heart" size={17} /></button>
               </div>
               <div className="card-body">
                 <div className="price">{dollars.format(listing.rent)}<span> / mo</span></div>
                 <button className="card-link" onClick={() => { setSelected(listing.id); setDetails(listing); }}>{listing.address}</button>
-                <p className="neighborhood">{listing.neighborhood}, {listing.borough}</p>
-                <p className="specs">{listing.bedrooms ? `${listing.bedrooms} bed` : 'Studio'}<span>·</span>{listing.bathrooms} bath{listing.squareFeet && <><span>·</span>{listing.squareFeet.toLocaleString('en-US')} sq ft</>}</p>
+                <p className="neighborhood">{[listing.neighborhood, listing.borough].filter(Boolean).join(', ')}</p>
+                <p className="specs">{bedLabel(listing.bedrooms)}{listing.bathrooms !== null && <><span>·</span>{listing.bathrooms} bath</>}{listing.squareFeet && <><span>·</span>{listing.squareFeet.toLocaleString('en-US')} sq ft</>}</p>
               </div>
             </article>)}
             {results.length === 0 && <div className="empty">
@@ -171,19 +225,29 @@ function App() {
       <div className="dialog-body">
         <button className="dialog-close" onClick={closeDialog} aria-label="Close"><Icon name="close" /></button>
         {details && <>
-          <img className="detail-photo" src={details.photo} alt="Illustrative apartment interior" />
-          <div className="location-label">{details.neighborhood} · {details.borough}</div>
+          {details.photo && <img className="detail-photo" src={details.photo} alt="Illustrative apartment interior" />}
+          <div className="location-label">{[details.neighborhood, details.borough].filter(Boolean).join(' · ')}</div>
           <h2 id="dialog-heading">{details.address}</h2>
           <div className="price">{dollars.format(details.rent)}<span> / mo</span></div>
-          <p>{details.bedrooms ? `${details.bedrooms} bed` : 'Studio'} · {details.bathrooms} bath · {details.squareFeet ? `${details.squareFeet.toLocaleString('en-US')} sq ft` : 'Size unavailable'}{details.noFee ? ' · No broker fee' : ''}</p>
-          <p>Fictional demo listing. Photo is illustrative.</p>
+          <p>{bedLabel(details.bedrooms)} · {details.bathrooms === null ? 'Baths unavailable' : `${details.bathrooms} bath`} · {details.squareFeet ? `${details.squareFeet.toLocaleString('en-US')} sq ft` : 'Size unavailable'}{details.noFee ? ' · No broker fee' : ''}</p>
+          <p>{details.source === 'demo' ? 'Fictional demo listing. Photo is illustrative.' : 'Listing data from RentCast.'}</p>
           <button className="primary" onClick={() => toggleSaved(details.id)}><Icon name="heart" size={17} /> {saved.includes(details.id) ? 'Remove from saved' : 'Save apartment'}</button>
         </>}
         {sources && <>
           <h2 id="dialog-heading">Data sources</h2>
           <p><strong>Demo listings.</strong> All apartment records are fictional. Interior photos from Unsplash illustrate the listings.</p>
           <p><strong>Maps.</strong> Street tiles are from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>. The offline borough outlines come from <a href="https://github.com/dwillis/nyc-maps">NYC Maps</a>.</p>
-          <p><strong>Saved properties.</strong> Your shortlist is stored in this browser.</p>
+          <p><strong>Saved properties.</strong> Your shortlist is stored in this browser. Live listing details reappear after you fetch their ZIP code again.</p>
+          {import.meta.env.DEV && <section className="live-source">
+            <h3>RentCast</h3>
+            {liveEnabled ? <form onSubmit={event => { event.preventDefault(); void refreshRentals(); }}>
+              <label>NYC ZIP code <input value={zip} onChange={event => setZip(event.target.value)} inputMode="numeric" pattern="[0-9]{5}" maxLength={5} required placeholder="11211" /></label>
+              <p>{remaining} requests remaining in the local budget.</p>
+              <button className="primary" disabled={refreshing}>{refreshing ? 'Fetching…' : 'Fetch live rentals'}</button>
+              {liveMessage && <p role="alert">{liveMessage}</p>}
+            </form> : <p>Enable RentCast on the local API to fetch live rentals.</p>}
+            {activeZip && <button className="switch-demo" onClick={() => { setActiveZip(null); clearFilters(); closeDialog(); }}>Switch to demo listings</button>}
+          </section>}
         </>}
       </div>
     </dialog>

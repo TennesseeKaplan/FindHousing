@@ -1,21 +1,21 @@
 export interface RentalListing {
   id: string;
-  propertyId: string;
+  propertyId: string | null;
   type: 'rent';
-  source: 'demo';
+  source: 'demo' | 'rentcast';
   address: string;
-  neighborhood: string;
+  neighborhood: string | null;
   borough: string;
-  coordinates: [number, number];
+  coordinates: [number, number] | null;
   rent: number;
-  bedrooms: number;
-  bathrooms: number;
+  bedrooms: number | null;
+  bathrooms: number | null;
   squareFeet: number | null;
-  noFee: boolean;
-  photo: string;
+  noFee: boolean | null;
+  photo: string | null;
 }
 
-const samples: Omit<RentalListing, 'type' | 'source' | 'propertyId'>[] = [
+const samples: (Omit<RentalListing, 'type' | 'source' | 'propertyId' | 'photo'> & { photo: string })[] = [
   { id: 'a', address: '18 Wythe Avenue #4B', neighborhood: 'Williamsburg', borough: 'Brooklyn', coordinates: [40.719, -73.961], rent: 3450, bedrooms: 1, bathrooms: 1, squareFeet: 680, noFee: true, photo: '0' },
   { id: 'b', address: '214 Carlton Avenue #2', neighborhood: 'Fort Greene', borough: 'Brooklyn', coordinates: [40.688, -73.971], rent: 3850, bedrooms: 2, bathrooms: 1, squareFeet: 840, noFee: true, photo: '1' },
   { id: 'c', address: '45 West 73rd Street #5A', neighborhood: 'Upper West Side', borough: 'Manhattan', coordinates: [40.778, -73.978], rent: 3200, bedrooms: 1, bathrooms: 1, squareFeet: 595, noFee: false, photo: '2' },

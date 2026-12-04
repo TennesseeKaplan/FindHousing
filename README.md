@@ -25,3 +25,13 @@ npm run preview
 Stop the development server before starting the preview on the same port. The build type-checks the React frontend and writes the static app to `dist/`.
 
 The frontend reads a normalized rental fixture in `src/listings.ts`. The [data source notes](docs/data-sources.md) record what the initial provider research found and what needs verification before connecting live listings.
+
+## Fetch real NYC rentals locally
+
+1. Copy `.env.example` to `.env` and set `RENTCAST_API_KEY` to your RentCast API key. Keep the key in that local file. Set `RENTCAST_ENABLE_LIVE=1` when you are ready to make live requests.
+2. Run `npm run api` in one terminal and `npm run dev` in another.
+3. Open [FindHousing](http://localhost:3000), choose **Data Sources**, enter a NYC ZIP code, and click **Fetch live rentals**.
+
+The backend returns up to 50 active RentCast rentals for one ZIP per fetch. It keeps responses in memory for 15 minutes and counts attempted requests in a local SQLite database. The default limit is 45 attempts in any rolling 31-day window. Set `RENTCAST_REQUEST_LIMIT` to a lower number if other tools use the same RentCast account. RentCast can charge for account usage above its plan allowance, including calls made outside FindHousing.
+
+GitHub Pages serves the demo. Live fetches use the local API and require an active RentCast key. The API key and usage database stay outside Git.

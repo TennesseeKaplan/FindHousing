@@ -87,6 +87,7 @@ export function RentalMap({ listings, selectedId, onSelect, visible }: {
     layer.clearLayers();
     markers.current.clear();
     for (const listing of listings) {
+      if (!listing.coordinates) continue;
       const label = dollars.format(listing.rent);
       const marker = L.marker(listing.coordinates, {
         icon: L.divIcon({ className: 'price-pin', html: label, iconSize: [68, 29], iconAnchor: [34, 14] }),
