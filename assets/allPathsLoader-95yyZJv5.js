@@ -1,2 +1,0 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./allPaths-C_5CUYNe.js","./index-CyVHDMpP.js","./index-tH4rn8H4.css","./paths-Dn-d2k8S.js","./paths-2OTe2wZX.js"])))=>i.map(i=>d[i]);
-import{t as e}from"./index-CyVHDMpP.js";var t=async(t,n)=>{let{getIconPaths:r}=await e(async()=>{let{getIconPaths:e}=await import(`./allPaths-C_5CUYNe.js`);return{getIconPaths:e}},__vite__mapDeps([0,1,2,3,4]),import.meta.url);return r(t,n)};export{t as allPathsLoader};
