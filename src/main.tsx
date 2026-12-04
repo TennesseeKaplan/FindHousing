@@ -9,11 +9,15 @@ import type { RentalListing } from './listings';
 import { RentalMap } from './RentalMap';
 import { useShortlist } from './shortlist';
 import './style.css';
+import { ExplorePlaces } from './places/ExplorePlaces';
 
 function bedLabel(bedrooms: number | null) {
   if (bedrooms === null) return 'Beds unavailable';
   return bedrooms === 0 ? 'Studio' : `${bedrooms} bed`;
 }
+
+const placesUrl = new URL(window.location.href);
+placesUrl.searchParams.set('view', 'places');
 
 function App() {
   const shortlist = useShortlist();
@@ -167,6 +171,7 @@ function App() {
       <nav aria-label="Main navigation">
         <Button variant="minimal" aria-current={view === 'explore' ? 'page' : undefined} onClick={() => changeView('explore')} icon="map-marker">NYC Rentals</Button>
         <Button variant="minimal" aria-current={view === 'saved' ? 'page' : undefined} onClick={() => changeView('saved')} icon="heart">Saved <span className="desktop-only">Properties</span>{saved.length > 0 && <span className="saved-count">{saved.length}</span>}</Button>
+        <a className="bp6-button bp6-minimal explore-nav" href={placesUrl.href}>Explore Places</a>
       </nav>
       <Button className="sources" variant="minimal" icon="layers" aria-label="Data Sources" onClick={() => setSources(true)}><span className="source-text">Data Sources</span></Button>
     </header>
@@ -322,4 +327,5 @@ function App() {
   </>;
 }
 
-createRoot(document.getElementById('root')!).render(<App />);
+const exploreMode = new URLSearchParams(window.location.search).get('view') === 'places';
+createRoot(document.getElementById('root')!).render(exploreMode ? <ExplorePlaces /> : <App />);
