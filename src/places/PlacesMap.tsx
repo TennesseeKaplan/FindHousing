@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import type { FeatureCollection, Geometry, Position } from 'geojson';
 import 'leaflet/dist/leaflet.css';
-import { ageBreaks, ageColors, crimeBreaks, electionContests, electionFor, electionStatus, geographyLabel, metricBreaks, metrics, nyCrimeSource, reportableCrime, texasElectionSource, reverentMassSource, walkabilityBreaks } from './data';
+import { ageBreaks, ageColors, crimeBreaks, electionContests, electionFor, electionStatus, geographyLabel, metricBreaks, metrics, nyCrimeSource, reportableCrime, rentColors, rentLabels, selectedRent, texasElectionSource, reverentMassSource, walkabilityBreaks } from './data';
 import type { CountyProperties, DemographicLayer, ElectionContest, Metric, MetricsSnapshot } from './data';
 
 import walkability from './county-walkability.json';
@@ -120,7 +120,7 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, con
     const reportZoom = () => onZoom(instance.getZoom());
     instance.on('zoomend', reportZoom);
     reportZoom();
-    for (const [pane, order] of [['walkabilityChecks', 405], ['housingDots', 410], ['crimeHatch', 420]] as const) {
+    for (const [pane, order] of [['walkabilityHatch', 405], ['housingDots', 410], ['crimeHatch', 420]] as const) {
       const overlay = instance.createPane(pane);
       overlay.style.zIndex = String(order);
       overlay.style.pointerEvents = 'none';
@@ -291,9 +291,9 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, con
     title.textContent = geographyLabel(county);
     const figures = document.createElement('dl');
     const housing = snapshot?.counties[focus.id]?.housing;
+    const rent = selectedRent(housing);
     for (const [label, value] of [
-      ['Typical market rent · Oct 2026', housing?.marketRent?.estimate],
-      ['Median rent paid', housing?.rent?.estimate],
+      ['Monthly rent', rent?.estimate],
       ['Median home value', housing?.home?.estimate],
     ] as const) {
       const term = document.createElement('dt');
@@ -303,7 +303,7 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, con
       figures.append(term, estimate);
     }
     const source = document.createElement('small');
-    source.textContent = housing?.marketRent?.estimate != null ? 'Zillow ZORI · Oct 2026 / ACS 2020–2024' : 'ACS 2020–2024';
+    source.textContent = rent ? `Rent: ${rentLabels[rent.kind]}` : 'ACS 2020–2024';
     const details = document.createElement('button');
     details.type = 'button';
     details.textContent = 'County details';
@@ -350,12 +350,17 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, con
     const polygons = region === 'US' ? overview : counties;
     if (!instance || !polygons) return;
     const namespace = 'http://www.w3.org/2000/svg';
+    const housingSpacing = region === 'US' ? [10, 8, 5] : [17, 12, 8];
     const overlays: { pane: string; enabled: boolean; minimumZoom: number; spacings: number[]; bucket: (county: CountyProperties) => number }[] = [
       {
-        pane: 'housingDots', enabled: layers.metrics && (region !== 'US' || metric === 'marketRent'), minimumZoom: region === 'US' ? 0 : 6, spacings: region === 'US' ? [10, 8, 5] : [17, 12, 8],
+        pane: 'housingDots', enabled: layers.metrics && (region !== 'US' || metric === 'marketRent'), minimumZoom: region === 'US' ? 0 : 6, spacings: metric === 'marketRent' ? [...housingSpacing, ...housingSpacing] : housingSpacing,
         bucket: county => {
-          const value = snapshot?.counties[county.id]?.housing[metric]?.estimate;
-          return value == null ? -1 : metricBreaks[metric].filter(limit => value >= limit).length;
+          const housing = snapshot?.counties[county.id]?.housing;
+          const rent = metric === 'marketRent' ? selectedRent(housing) : undefined;
+          const value = metric === 'marketRent' ? rent?.estimate : housing?.[metric]?.estimate;
+          if (value == null) return -1;
+          const tier = metricBreaks[metric].filter(limit => value >= limit).length;
+          return tier + (rent?.kind === 'acs' ? housingSpacing.length : 0);
         },
       },
       {
@@ -366,7 +371,7 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, con
         },
       },
       {
-        pane: 'walkabilityChecks', enabled: layers.walkability, minimumZoom: 0, spacings: region === 'US' ? [17, 13, 10, 7] : [24, 19, 14, 10],
+        pane: 'walkabilityHatch', enabled: layers.walkability, minimumZoom: 0, spacings: region === 'US' ? [15, 11, 8, 5] : [22, 16, 11, 7],
         bucket: county => {
           const score = countyWalkability[county.id];
           return score == null ? -1 : walkabilityBreaks.filter(limit => score >= limit).length;
@@ -388,21 +393,18 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, con
           hatch.setAttribute('stroke', index > crimeBreaks.length ? '#681ba3' : '#ad152c');
           hatch.setAttribute('stroke-width', '0.9');
           pattern.append(hatch);
-        } else if (pane === 'walkabilityChecks') {
-          const grid = document.createElementNS(namespace, 'path');
-          const one = spacing / 3;
-          const two = 2 * one;
-          grid.setAttribute('d', `M${one} 0V${spacing}M${two} 0V${spacing}M0 ${one}H${spacing}M0 ${two}H${spacing}`);
-          grid.setAttribute('stroke', '#208443');
-          grid.setAttribute('stroke-width', region === 'US' ? '0.65' : '0.85');
-          grid.setAttribute('stroke-opacity', String(0.36 + index * 0.12));
-          pattern.append(grid);
+        } else if (pane === 'walkabilityHatch') {
+          const hatch = document.createElementNS(namespace, 'path');
+          hatch.setAttribute('d', `M0 ${spacing}L${spacing} 0`);
+          hatch.setAttribute('stroke', '#008b37');
+          hatch.setAttribute('stroke-width', '1.35');
+          pattern.append(hatch);
         } else {
           const dot = document.createElementNS(namespace, 'circle');
           dot.setAttribute('cx', String(spacing / 2));
           dot.setAttribute('cy', String(spacing / 2));
           dot.setAttribute('r', '1.1');
-          dot.setAttribute('fill', '#142d2e');
+          dot.setAttribute('fill', metric === 'marketRent' ? rentColors[index < housingSpacing.length ? 'zillow' : 'acs'] : '#142d2e');
           pattern.append(dot);
         }
         definitions.append(pattern);

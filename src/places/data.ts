@@ -23,12 +23,11 @@ export const industries = {
 } as const;
 
 export type Industry = keyof typeof industries;
-export type Metric = 'home' | 'rent' | 'marketRent' | 'income';
+export type Metric = 'home' | 'marketRent' | 'income';
 
 export const metrics: Record<Metric, string> = {
   home: 'Median home value',
-  rent: 'Median rent paid',
-  marketRent: 'Typical market rent',
+  marketRent: 'Monthly rent',
   income: 'Median household income',
 };
 
@@ -39,8 +38,7 @@ export interface Observation {
 }
 
 export interface CountyMetrics {
-  housing: Partial<Record<Metric, Observation>>;
-  askingRent?: number;
+  housing: Partial<Record<Metric | 'rent', Observation>>;
   privateJobs?: Record<Industry | 'total', number | null>;
 }
 
@@ -86,8 +84,8 @@ export const points: { name: string; description: string; type: PoiType; icon: s
   { name: 'Mount Shasta', description: 'A volcanic peak in Northern California’s Cascade Range.', type: 'outdoors', icon: '▲', coordinates: [41.40919603, -122.19488836] },
 ];
 
-export const nationalMedians: Partial<Record<Metric, number>> = { home: 332700, rent: 1413, income: 84780 };
-export const metricBreaks: Record<Metric, [number, number]> = { home: [285000, 385000], rent: [1200, 1650], marketRent: [1500, 2300], income: [72000, 98000] };
+export const nationalMedians: Partial<Record<Metric, number>> = { home: 332700, income: 84780 };
+export const metricBreaks: Record<Metric, [number, number]> = { home: [285000, 385000], marketRent: [1500, 2300], income: [72000, 98000] };
 export const ageBreaks = [35, 40, 45];
 export const ageColors = ['#f6d77b', '#d8a67d', '#a26a82', '#562455'];
 export const walkabilityBreaks = [6, 10, 14];
@@ -141,8 +139,20 @@ export const texasElectionSource = 'https://electionresults.sos.state.tx.us/resu
 export const civicElectionSource = 'https://civicapi.org/';
 export const election2024Source = 'https://doi.org/10.7910/DVN/VOQCHQ';
 export const populationSource = 'https://www.census.gov/data/tables/time-series/demo/popest/2020s-counties-detail.html';
-export const streetEasySource = 'https://streeteasy.com/blog/data-dashboard/';
 export const marketRentSource = 'https://www.zillow.com/research/market-data/';
+export const censusRentSource = 'https://data.census.gov/table/ACSDT5Y2024.B25064';
+export const rentColors = { zillow: '#141414', acs: '#1555ac' } as const;
+export const rentLabels = { zillow: 'Zillow ZORI · Oct 2026', acs: 'Census rent paid · 2020–2024' } as const;
+export const rentSources = { zillow: marketRentSource, acs: censusRentSource } as const;
+
+// Use one rent figure for map patterns, county cards, and filtering.
+export function selectedRent(housing?: CountyMetrics['housing']) {
+  const market = housing?.marketRent?.estimate;
+  if (market != null) return { estimate: market, kind: 'zillow' as const };
+  const paid = housing?.rent?.estimate;
+  return paid == null ? undefined : { estimate: paid, kind: 'acs' as const };
+}
+
 export const currentIncomeSource = 'https://www.census.gov/programs-surveys/acs/news/data-releases/2025/release.html';
 
 type ElectionResult = {

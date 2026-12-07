@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Button, HTMLSelect, Switch } from '@blueprintjs/core';
-import { ageColors, crimeBreaks, crimeSource, currentIncomeSource, civicElectionSource, demographics, election2026Source, electionContests, marketRentSource, metricBreaks, metrics, nationalMedians, populationSource, reverentMassSource, streetEasySource } from './data';
+import { ageColors, crimeBreaks, crimeSource, currentIncomeSource, civicElectionSource, demographics, election2026Source, electionContests, marketRentSource, metricBreaks, metrics, nationalMedians, populationSource, reverentMassSource, rentColors, rentLabels, rentSources } from './data';
 import type { Demographic, DemographicLayer, ElectionContest, Metric } from './data';
 import type { MapLayers } from './PlacesMap';
 
@@ -13,7 +13,6 @@ const mapSources = [
   ['County boundaries', 'U.S. Census Bureau', 'https://www.census.gov/geographies/mapping-files/time-series/geo/cartographic-boundary.2025.html', '2025'],
   ['Rent paid, home values, income fallback', 'American Community Survey', 'https://www.census.gov/programs-surveys/acs/data/summary-file.2024.html', '2020–2024'],
   ['Typical market rent', 'Zillow Research ZORI', marketRentSource, 'October 2026 · covered counties'],
-  ['NYC median asking rent', 'StreetEasy', streetEasySource, 'November 2026 · borough details'],
   ['Household income', 'American Community Survey', currentIncomeSource, '2025 · 1-year where published'],
   ['Age and race', 'Census Population Estimates', populationSource, 'Vintage 2025 · July population'],
   ['2026 Senate and governors', 'Call the Map · CC BY 4.0', election2026Source, 'State and county official reporting feeds'],
@@ -172,7 +171,13 @@ export function MapLegend({ layers, onLayer, metric, onMetric, demographic, onDe
         {layers.metrics && (region === 'US' ? metric === 'marketRent' : zoom >= 6) && <div className="map-key-outlines">
           <span>{metrics[metric]}</span>
           {metric === 'marketRent'
-            ? <small><a href={marketRentSource} target="_blank" rel="noreferrer">Zillow ZORI · Oct 2026</a> · Blank where unavailable</small>
+            ? <>
+              {(['zillow', 'acs'] as const).map(kind => <span key={kind}>
+                <i className="rent-key-dot" style={{ backgroundColor: rentColors[kind] }} aria-hidden="true" />
+                <a href={rentSources[kind]} target="_blank" rel="noreferrer">{rentLabels[kind]}</a>
+              </span>)}
+              <small>Census fills gaps in Zillow coverage. Blank means neither source has a figure.</small>
+            </>
             : nationalMedians[metric] != null && <small>U.S. median ${nationalMedians[metric]?.toLocaleString('en-US')}</small>}
           {metric === 'income' && <small>ACS 2025 where available. Earlier figures elsewhere.</small>}
             <small>Denser dots show higher values.</small>
@@ -197,7 +202,7 @@ export function MapLegend({ layers, onLayer, metric, onMetric, demographic, onDe
           <small><a href={crimeSource} target="_blank" rel="noreferrer">FBI UCR · Probative Growth</a></small>
         </div>}
         {layers.walkability && <div className="map-key-outlines">
-          <span>Walkability · EPA</span><small>Denser green grids show higher scores</small>
+          <span>Walkability · EPA</span><small>Denser green hatches show higher scores</small>
           {['Under 6', '6 to under 10', '10 to under 14', '14 and up'].map((label, index) =>
             <span key={label}><i className="walk-key-swatch" style={{ backgroundSize: `${[9, 7, 5, 3][index]}px ${[9, 7, 5, 3][index]}px` }} />{label}</span>)}
         </div>}

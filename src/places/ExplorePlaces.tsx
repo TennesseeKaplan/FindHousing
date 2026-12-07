@@ -7,7 +7,7 @@ import countyIndex from './county-index.json';
 import rawFacets from './county-facets.json';
 import walkability from './county-walkability.json';
 import medianAges from './median-ages.json';
-import { civicElectionSource, crimeSource, currentElectionWinner, currentIncomeSource, demographics, election2024Source, election2026Source, electionContests, electionFor, electionStatus, geographyLabel, industries, marketRentSource, metrics, minimumCrimeCoverage, nyCrimeSource, populationSource, reportableCrime, streetEasySource } from './data';
+import { civicElectionSource, crimeSource, currentElectionWinner, currentIncomeSource, demographics, election2024Source, election2026Source, electionContests, electionFor, electionStatus, geographyLabel, industries, metrics, minimumCrimeCoverage, nyCrimeSource, populationSource, reportableCrime, rentLabels, rentSources, selectedRent } from './data';
 import type { CountyMetrics, CountyProperties, Demographic, DemographicLayer, ElectionContest, Industry, Metric, MetricsSnapshot } from './data';
 import { PlacesMap } from './PlacesMap';
 import type { CountyCollection, MapFocus, MapLayers } from './PlacesMap';
@@ -24,12 +24,11 @@ const initialLayers: MapLayers = {
 };
 
 const facets: Record<string, { winner: string | null; crime: number | null; churches: number; outdoors: number }> = rawFacets;
-const filterDefaults = { contest: 'senate2026' as ElectionContest, winner: '', marketRent: 6000, income: 0, rent: 5000, home: 1500000, crime: 2000, churches: 0, outdoors: 0 };
+const filterDefaults = { contest: 'senate2026' as ElectionContest, winner: '', marketRent: 6000, income: 0, home: 1500000, crime: 2000, churches: 0, outdoors: 0 };
 type CountyFilters = typeof filterDefaults;
 const numberFilters = [
   { key: 'income', label: 'Minimum median household income', min: 0, max: 200000, step: 5000, money: true },
-  { key: 'marketRent', label: 'Maximum typical market rent', min: 0, max: 6000, step: 100, money: true },
-  { key: 'rent', label: 'Maximum median monthly rent paid', min: 0, max: 5000, step: 100, money: true },
+  { key: 'marketRent', label: 'Maximum monthly rent', min: 0, max: 6000, step: 100, money: true },
   { key: 'home', label: 'Maximum median home value', min: 0, max: 1500000, step: 25000, money: true },
   { key: 'crime', label: 'Maximum reported violent offenses per 100,000', min: 0, max: 2000, step: 25, money: false },
   { key: 'churches', label: 'Minimum mapped Catholic churches', min: 0, max: 25, step: 1, money: false },
@@ -45,13 +44,15 @@ function Source({ href, children }: { href: string; children: string }) {
 function Facts({ county }: { county?: CountyMetrics }) {
   return <dl className="place-facts">
     {(Object.keys(metrics) as Metric[]).map(metric => {
+      const rent = metric === 'marketRent' ? selectedRent(county?.housing) : undefined;
       const observation = county?.housing[metric];
+      const estimate = metric === 'marketRent' ? rent?.estimate : observation?.estimate;
       return <div key={metric}>
         <dt>{metrics[metric]}</dt>
-        <dd>{observation?.estimate == null ? 'Unavailable' : money.format(observation.estimate)}</dd>
-        {observation?.estimate != null &&
-          <small><Source href={metric === 'marketRent' ? marketRentSource : observation.period ? currentIncomeSource : censusSource}>
-            {metric === 'marketRent' ? 'Zillow ZORI · Oct 2026' : observation.period ? 'ACS 2025 · 1-year' : 'ACS 2020–2024 · 5-year'}
+        <dd>{estimate == null ? 'Unavailable' : money.format(estimate)}</dd>
+        {rent ? <small><Source href={rentSources[rent.kind]}>{rentLabels[rent.kind]}</Source></small> :
+          estimate != null && <small><Source href={observation?.period ? currentIncomeSource : censusSource}>
+            {observation?.period ? 'ACS 2025 · 1-year' : 'ACS 2020–2024 · 5-year'}
           </Source></small>}
       </div>;
     })}
@@ -135,9 +136,8 @@ export function ExplorePlaces() {
       const housing = snapshot?.counties[id]?.housing;
       const electionWinner = filters.contest === 'president2024' ? winner : currentElectionWinner(filters.contest, id);
       return (!filters.winner || electionWinner === filters.winner)
-        && (filters.marketRent === filterDefaults.marketRent || (housing?.marketRent?.estimate ?? Infinity) <= filters.marketRent)
+        && (filters.marketRent === filterDefaults.marketRent || (selectedRent(housing)?.estimate ?? Infinity) <= filters.marketRent)
         && (filters.income === filterDefaults.income || (housing?.income?.estimate ?? -1) >= filters.income)
-        && (filters.rent === filterDefaults.rent || (housing?.rent?.estimate ?? Infinity) <= filters.rent)
         && (filters.home === filterDefaults.home || (housing?.home?.estimate ?? Infinity) <= filters.home)
         && (filters.crime === filterDefaults.crime || (crime ?? Infinity) <= filters.crime)
         && (churches ?? 0) >= filters.churches && (outdoors ?? 0) >= filters.outdoors;
@@ -169,7 +169,7 @@ export function ExplorePlaces() {
   const stateNames = new Map(stateOptions.map(state => [state.id, state.name]));
   const countyProperties = region === 'US' ? [] : mapGeography?.features.map(feature => feature.properties) ?? [];
   const activeCounty = countyProperties.find(county => county.id === activeCountyId);
-  const activeRent = activeCounty ? snapshot?.counties[activeCounty.id]?.housing.marketRent?.estimate : undefined;
+  const activeRent = activeCounty ? selectedRent(snapshot?.counties[activeCounty.id]?.housing) : undefined;
   const detailCounty = countyProperties.find(county => county.id === detailsId);
   const detailCrime = detailCounty ? reportableCrime(detailCounty) : undefined;
   const detailWalkability = detailCounty ? countyWalkability[detailCounty.id] : undefined;
@@ -240,10 +240,6 @@ export function ExplorePlaces() {
   const countyDetails = detailCounty && <>
         <h3>Housing and income</h3>
         <Facts county={detailMetrics} />
-        {detailMetrics?.askingRent != null && <p className="county-data-note">
-          Median asking rent <strong>{money.format(detailMetrics.askingRent)}</strong> <Source href={streetEasySource}>StreetEasy · Nov 2026</Source>
-        </p>}
-        <p className="county-data-note">Median rent paid is the Census estimate for renter-occupied homes paying cash rent in 2020–2024. It includes applicable utilities and comes from existing tenancies.</p>
         <h3>Walkability <Source href={walkabilitySource}>EPA 2021</Source></h3>
         {detailWalkability == null ? <p>County score unavailable.</p> : <p>
           <strong>{detailWalkability.toFixed(1)} / 20</strong> · Population-weighted average of EPA block-group scores. Walkability can vary within the county.
@@ -361,7 +357,7 @@ export function ExplorePlaces() {
                 if (event.clientY - start > 24) setDetailsId(null);
               }}><span /></div>
             <div className="county-sheet-summary">
-              <div><h2>{geographyLabel(activeCounty)}</h2><span>Typical market rent {activeRent == null ? 'unavailable' : money.format(activeRent)}</span></div>
+              <div><h2>{geographyLabel(activeCounty)}</h2><span>Monthly rent {activeRent ? `${money.format(activeRent.estimate)} · ${rentLabels[activeRent.kind]}` : 'unavailable'}</span></div>
               <Button variant="minimal" aria-controls="mobile-county-details" aria-expanded={Boolean(detailCounty)}
                 text={detailCounty ? 'Collapse' : 'Full details'} onClick={() => setDetailsId(detailCounty ? null : activeCounty.id)} />
               <Button variant="minimal" icon="cross" aria-label="Close county sheet" onClick={() => {

@@ -289,6 +289,8 @@
 .map-key-outlines .crime-key-ny { --hatch-color: #681ba3; background-size: 6px 6px; }
 
 .map-key-outlines .age-key-swatch { width: 14px; height: 9px; border-radius: 2px; }
-.map-key-outlines .walk-key-swatch { width: 17px; height: 10px; border: 1px solid #c4d0c7; background-image: linear-gradient(to right, #208443 1px, transparent 1px), linear-gradient(to bottom, #208443 1px, transparent 1px); }
+.map-key-outlines .walk-key-swatch { width: 17px; height: 10px; border: 1px solid #c4d0c7; background-image: linear-gradient(135deg, transparent 39%, #008b37 42%, #008b37 57%, transparent 60%); }
 .church-key-swatch { display: inline-grid; place-items: center; flex: 0 0 11px; height: 11px; border-radius: 2px; font: normal 8px/1 sans-serif; }
 .poi-source { display: block; margin-top: 2px; }
+
+.rent-key-dot { flex: 0 0 7px; width: 7px; height: 7px; border-radius: 50%; }

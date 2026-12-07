@@ -3,8 +3,6 @@ import argparse
 import csv
 import json
 import re
-from zipfile import ZipFile
-from io import TextIOWrapper
 from collections import defaultdict
 from pathlib import Path
 
@@ -148,13 +146,6 @@ def main():
         if code in stock["counties"] and row.get("2026-10-31"):
             stock["counties"][code]["housing"]["marketRent"] = {"estimate": round(float(row["2026-10-31"])), "marginOfError": None}
             market_count += 1
-    boroughs = {"Bronx": "36005", "Brooklyn": "36047", "Manhattan": "36061", "Queens": "36081", "Staten Island": "36085"}
-    with ZipFile(source / "se.zip") as archive:
-        with archive.open("medianAskingRent_All.csv") as sheet:
-            for row in csv.DictReader(TextIOWrapper(sheet, encoding="utf-8-sig")):
-                name = row["areaName"]
-                if row["areaType"] == "borough" and name in boroughs and row.get("2026-11"):
-                    stock["counties"][boroughs[name]]["askingRent"] = round(float(row["2026-11"]))
     write(places / "county-metrics.json", stock)
     for path in [*paths, args.geography / "states.geojson"]:
         collection = json.loads(path.read_text())
