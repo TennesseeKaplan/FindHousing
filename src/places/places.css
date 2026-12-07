@@ -47,11 +47,11 @@
   border-radius: 50%; background: #69429a; color: #fff; font-size: 13px;
   box-shadow: 0 1px 3px #35204166;
 }
-.church-cluster-count {
-  position: absolute; bottom: -4px; right: -9px; min-width: 15px;
-  padding: 2px 3px; border-radius: 8px; background: #4c2977;
-  color: #fff; font: 700 8px/1 sans-serif;
+.grouped-poi > span {
+  width: auto; height: 21px; min-height: 21px; padding: 0 6px;
+  border-radius: 12px; white-space: nowrap; font-size: 9px; letter-spacing: 0;
 }
+.grouped-poi.church-poi > span { background: #69429a; }
 .poi-nearby-list { max-height: min(190px, 30dvh); overflow: auto; margin-top: 4px; }
 .poi-nearby-list summary { cursor: pointer; padding: 6px 2px; }
 .poi-nearby-list details + details { border-top: 1px solid #e1e9e4; }

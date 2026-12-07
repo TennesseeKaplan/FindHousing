@@ -156,13 +156,21 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, win
     const instance = map.current;
     if (!instance || !contextStates) return;
     const outline = L.geoJSON(contextStates, {
-      interactive: false,
-      filter: feature => !['AK', 'HI'].includes(feature.properties.id),
-      style: { fill: false, color: '#596b66', weight: 1, opacity: 0.65 },
+      interactive: region !== 'US',
+      filter: feature => feature.properties.id !== region && (region !== 'US' || !['AK', 'HI'].includes(feature.properties.id)),
+      style: { fill: region !== 'US', fillColor: '#596b66', fillOpacity: 0.01, color: '#596b66', weight: 1, opacity: 0.65, className: 'neighbor-state' },
+      onEachFeature: (feature, layer) => {
+        if (region === 'US') return;
+        const state = feature.properties;
+        const label = document.createElement('span');
+        label.textContent = state.name;
+        (layer as L.Path).on('add', () => (layer as L.Path).getElement()?.setAttribute('data-state-id', state.id));
+        layer.bindTooltip(label, { sticky: true }).on('click', () => selectState.current(state.id));
+      },
     }).addTo(instance);
     outline.bringToBack();
     return () => { outline.remove(); };
-  }, [contextStates]);
+  }, [contextStates, region]);
 
   useEffect(() => {
     const instance = map.current;
@@ -445,16 +453,17 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, win
         }
         const bounds = instance.getBounds();
         const cells = new Map<string, MapPoint[]>();
-        const size = church && zoom < 7 ? 56 : mobile ? 54 : 38;
+        const viewportSize = instance.getSize();
+        const targetSpacing = church && zoom < 7 ? 90 : 86;
+        const size = Math.max(targetSpacing, Math.ceil(Math.sqrt(viewportSize.x * viewportSize.y / 140)));
         for (const point of points) {
           const [, , lat, lng] = point;
           if (!bounds.contains([lat, lng])) continue;
           const pixel = instance.latLngToContainerPoint([lat, lng]);
           const cell = `${Math.floor(pixel.x / size)}:${Math.floor(pixel.y / size)}`;
           const group = cells.get(cell);
-          if (group) {
-            if (church || mobile) group.push(point);
-          } else if (cells.size < 160) cells.set(cell, [point]);
+          if (group) group.push(point);
+          else cells.set(cell, [point]);
         }
 
         for (const group of cells.values()) {
@@ -481,20 +490,15 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, win
             details.append(list);
           } else details.append(pointDetails(group[0], region));
           const glyph = document.createElement('span');
-          glyph.textContent = church ? '✚' : nearby ? String(group.length)
-            : ['Lake', 'Beach', 'Falls', 'Bay', 'Reservoir'].includes(category) ? '≈' : '▲';
-          if (church && nearby) {
-            const count = document.createElement('small');
-            count.className = 'church-cluster-count';
-            count.textContent = String(group.length);
-            glyph.append(count);
-          }
-          const targetSize = mobile ? 44 : church ? 23 : 16;
+          glyph.textContent = nearby ? `+${group.length} ${church ? 'churches' : 'places'}`
+            : church ? '✚' : ['Lake', 'Beach', 'Falls', 'Bay', 'Reservoir'].includes(category) ? '≈' : '▲';
+          const targetWidth = nearby ? (church ? 83 : 66) : mobile ? 44 : church ? 23 : 16;
+          const targetHeight = mobile ? 44 : nearby || church ? 23 : 16;
           const marker = L.marker([lat, lng], {
             alt: title,
             zIndexOffset: church ? 300 : 0,
             icon: L.divIcon({ className: `place-poi${church ? ' church-poi' : ''}${nearby ? ' grouped-poi' : ''}`,
-              html: glyph, iconSize: [targetSize, targetSize] }),
+              html: glyph, iconSize: [targetWidth, targetHeight] }),
           }).bindTooltip(preview, { direction: 'top', offset: [0, -9], className: 'poi-tooltip' })
             .bindPopup(details, { offset: [0, -8], maxWidth: 250, className: 'poi-popup' })
             .on('popupopen', () => { openPoint = marker; marker.closeTooltip(); })
