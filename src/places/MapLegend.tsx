@@ -179,14 +179,14 @@ export function MapLegend({ layers, onLayer, metric, onMetric, demographic, onDe
           <small><a href={crimeSource} target="_blank" rel="noreferrer">FBI UCR · Probative Growth</a></small>
         </div>}
         {layers.walkability && <div className="map-key-outlines">
-          <span>Walkability · EPA</span><small>Denser checks show higher scores</small>
+          <span>Walkability · EPA</span><small>Denser green grids show higher scores</small>
           {['Under 6', '6 to under 10', '10 to under 14', '14 and up'].map((label, index) =>
-            <span key={label}><i className="walk-key-swatch" style={{ backgroundSize: `${[12, 9, 7, 5][index]}px ${[12, 9, 7, 5][index]}px` }} />{label}</span>)}
+            <span key={label}><i className="walk-key-swatch" style={{ backgroundSize: `${[9, 7, 5, 3][index]}px ${[9, 7, 5, 3][index]}px` }} />{label}</span>)}
         </div>}
         {layers.outdoors && region !== 'US' && zoom >= 7 && <span><i className="key-outdoors">▲</i>Outdoor places</span>}
         {layers.churches && <div className="map-key-outlines">
           <span><i className="key-church church-key-swatch">✚</i>Catholic churches</span>
-          {region === 'US' || zoom < 7 ? <small>Zoom in to see locations.</small> : null}
+          {zoom < 7 && <small>Nearby locations are grouped.</small>}
           <small>Provided by <a href={reverentMassSource} target="_blank" rel="noreferrer">Reverent Catholic Mass</a></small>
         </div>}
         {!layers.election && !layers.demographics && !layers.crime && !layers.walkability && (region === 'US' || ( (!layers.metrics || zoom < 6) && (zoom < 7 || (!layers.outdoors && !layers.churches)))) && <span><i className="key-base" />County boundaries</span>}

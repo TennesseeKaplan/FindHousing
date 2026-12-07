@@ -25,7 +25,7 @@ export type Metric = 'home' | 'rent' | 'income';
 
 export const metrics: Record<Metric, string> = {
   home: 'Median home value',
-  rent: 'Median gross rent',
+  rent: 'Median rent paid',
   income: 'Median household income',
 };
 

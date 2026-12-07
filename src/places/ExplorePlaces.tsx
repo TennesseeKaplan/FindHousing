@@ -28,7 +28,7 @@ const filterDefaults = { winner: '', income: 0, rent: 5000, home: 1500000, crime
 type CountyFilters = typeof filterDefaults;
 const numberFilters = [
   { key: 'income', label: 'Minimum median household income', min: 0, max: 200000, step: 5000, money: true },
-  { key: 'rent', label: 'Maximum median monthly rent', min: 0, max: 5000, step: 100, money: true },
+  { key: 'rent', label: 'Maximum median monthly rent paid', min: 0, max: 5000, step: 100, money: true },
   { key: 'home', label: 'Maximum median home value', min: 0, max: 1500000, step: 25000, money: true },
   { key: 'crime', label: 'Maximum reported violent offenses per 100,000', min: 0, max: 2000, step: 25, money: false },
   { key: 'churches', label: 'Minimum mapped Catholic churches', min: 0, max: 25, step: 1, money: false },
@@ -174,7 +174,7 @@ export function ExplorePlaces() {
     return tokens.every(token => terms.includes(token));
   }).sort((a, b) => a[1].localeCompare(b[1]));
 
-  function browseRegion(next: string) {
+  function browseRegion(next: string, keepViewport = false) {
     setRegionError(false);
     setLayerPickerOpen(false);
     if (next === 'US' && filtering) setHighlightPending(true);
@@ -183,7 +183,7 @@ export function ExplorePlaces() {
     setLimit(40);
     setActiveCountyId(null);
     setDetailsId(null);
-    setFocus({ type: 'overview' });
+    setFocus({ type: keepViewport ? 'viewport' : 'overview' });
     setMobileView('map');
   }
 
@@ -232,6 +232,7 @@ export function ExplorePlaces() {
   const countyDetails = detailCounty && <>
         <h3>Housing and income <Source href={censusSource}>ACS ’20–’24</Source></h3>
         <Facts county={detailMetrics} />
+        <p className="county-data-note">Median rent paid is the Census estimate for renter-occupied homes paying cash rent in 2020–2024. It includes applicable utilities and comes from existing tenancies.</p>
         <h3>Walkability <Source href={walkabilitySource}>EPA 2021</Source></h3>
         {detailWalkability == null ? <p>County score unavailable.</p> : <p>
           <strong>{detailWalkability.toFixed(1)} / 20</strong> · Population-weighted average of EPA block-group scores. Walkability can vary within the county.
@@ -318,7 +319,7 @@ export function ExplorePlaces() {
             <PlacesMap counties={mapGeography} region={region} onState={browseRegion} snapshot={snapshot} layers={layers} metric={metric}
               demographic={demographic} winner={winner} selected={activeCountyId} focus={focus} mobileView={mobileView}
               onSelect={selectCounty} onDetails={showCountyDetails} mobile={mobile} onZoom={setZoom}
-              matching={matching} overview={overview} contextStates={region === 'US' && filtering ? states : null} />
+              matching={matching} overview={overview} contextStates={region !== 'US' || filtering ? states : null} states={states} />
             <MapLegend layers={layers} onLayer={changeLayer} region={region} zoom={zoom}
               pickerOpen={layerPickerOpen} onPicker={setLayerPickerOpen}
               metric={metric} onMetric={setMetric} demographic={demographic} onDemographic={setDemographic}
@@ -339,7 +340,7 @@ export function ExplorePlaces() {
                 if (event.clientY - start > 24) setDetailsId(null);
               }}><span /></div>
             <div className="county-sheet-summary">
-              <div><h2>{geographyLabel(activeCounty)}</h2><span>Median rent {activeRent == null ? 'unavailable' : money.format(activeRent)}</span></div>
+              <div><h2>{geographyLabel(activeCounty)}</h2><span>Median rent paid {activeRent == null ? 'unavailable' : money.format(activeRent)}</span></div>
               <Button variant="minimal" aria-controls="mobile-county-details" aria-expanded={Boolean(detailCounty)}
                 text={detailCounty ? 'Collapse' : 'Full details'} onClick={() => setDetailsId(detailCounty ? null : activeCounty.id)} />
               <Button variant="minimal" icon="cross" aria-label="Close county sheet" onClick={() => {

@@ -40,8 +40,18 @@
 .places-map { position: absolute; inset: 0; background: #dbe9e6; font-family: inherit; }
 .place-poi { display: grid; place-items: center; color: #fff; font-size: 9px; line-height: 1; }
 .place-poi > span { display: grid; place-items: center; min-width: 15px; height: 15px; padding: 0 3px; border-radius: 10px; border: 1px solid #fff; background: #365f48; }
-.church-poi > span { background: #695480; }
+
 .grouped-poi > span { min-width: 21px; height: 21px; font-weight: 750; background: #294b50; }
+.church-poi > span {
+  position: relative; width: 20px; height: 20px; flex: none; padding: 0;
+  border-radius: 50%; background: #69429a; color: #fff; font-size: 13px;
+  box-shadow: 0 1px 3px #35204166;
+}
+.church-cluster-count {
+  position: absolute; bottom: -4px; right: -9px; min-width: 15px;
+  padding: 2px 3px; border-radius: 8px; background: #4c2977;
+  color: #fff; font: 700 8px/1 sans-serif;
+}
 .poi-nearby-list { max-height: min(190px, 30dvh); overflow: auto; margin-top: 4px; }
 .poi-nearby-list summary { cursor: pointer; padding: 6px 2px; }
 .poi-nearby-list details + details { border-top: 1px solid #e1e9e4; }
@@ -279,6 +289,6 @@
 .map-key-outlines .crime-key-ny { --hatch-color: #681ba3; background-size: 6px 6px; }
 
 .map-key-outlines .age-key-swatch { width: 14px; height: 9px; border-radius: 2px; }
-.map-key-outlines .walk-key-swatch { width: 17px; height: 10px; border: 1px solid #c4d0c7; background-image: conic-gradient(#46574f 25%, transparent 0 50%, #46574f 0 75%, transparent 0); }
+.map-key-outlines .walk-key-swatch { width: 17px; height: 10px; border: 1px solid #c4d0c7; background-image: linear-gradient(to right, #208443 1px, transparent 1px), linear-gradient(to bottom, #208443 1px, transparent 1px); }
 .church-key-swatch { display: inline-grid; place-items: center; flex: 0 0 11px; height: 11px; border-radius: 2px; font: normal 8px/1 sans-serif; }
 .poi-source { display: block; margin-top: 2px; }

@@ -84,6 +84,10 @@ def main():
         raise ValueError("The authorized map snapshot produced unexpectedly few U.S. matches")
     for state, entries in retained.items():
         write(args.points / f"{state}.json", sorted(entries))
+    write(args.points.parent / "church-points.json", [
+        [*entry, state] for state, entries in sorted(retained.items())
+        for entry in entries if entry[1] == "Reverent Catholic Mass"
+    ])
     write(args.facets, facets)
     print(f"Imported {count} unique U.S. church locations; {unmatched} did not match a U.S. county boundary")
 
