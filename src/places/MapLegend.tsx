@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Button, HTMLSelect, Switch } from '@blueprintjs/core';
-import { ageColors, crimeBreaks, crimeSource, demographics, metricBreaks, metrics, nationalMedians, walkabilityColors } from './data';
+import { ageColors, crimeBreaks, crimeSource, demographics, metricBreaks, metrics, nationalMedians, reverentMassSource } from './data';
 import type { Demographic, DemographicLayer, Metric } from './data';
 import type { MapLayers } from './PlacesMap';
 
@@ -17,8 +17,8 @@ const mapSources = [
   ['Reported violent crime', 'FBI UCR via Probative Growth', crimeSource, '2025 · at least 90% reported coverage'],
   ['New York violent crime', 'NY State DCJS', 'https://data.ny.gov/d/34dd-6g2j', '2024 · NYC boroughs'],
   ['Walkability', 'EPA National Walkability Index', 'https://www.epa.gov/smartgrowth/smart-location-mapping#walkability', '2021 index · county average'],
-  ['Outdoor places and Catholic churches', 'USGS GNIS', 'https://www.usgs.gov/us-board-on-geographic-names/download-gnis-data', 'Churches and some outdoor sites from 2021 archive'],
-  ['Additional Catholic parishes', 'OpenStreetMap', 'https://www.openstreetmap.org/copyright', 'Selected locations in AK and WY'],
+  ['Outdoor places', 'USGS GNIS', 'https://www.usgs.gov/us-board-on-geographic-names/download-gnis-data', 'Some locations from the 2021 archive'],
+  ['Catholic churches', 'Reverent Catholic Mass', reverentMassSource, 'U.S. locations from the curated directory'],
 ] as const;
 
 function LayerRow({ label, enabled, onChange, children }: {
@@ -119,7 +119,7 @@ export function MapLegend({ layers, onLayer, metric, onMetric, demographic, onDe
         <LayerRow label="Reported violent crime" enabled={layers.crime} onChange={enabled => onLayer('crime', enabled)} />
         <LayerRow label="Outdoor places" enabled={layers.outdoors} onChange={enabled => onLayer('outdoors', enabled)} />
         <LayerRow label="Catholic churches" enabled={layers.churches} onChange={enabled => onLayer('churches', enabled)}>
-          <a href="https://reverentcatholicmass.com/map" target="_blank" rel="noreferrer">Reverent Catholic Mass directory</a>
+          <a href={reverentMassSource} target="_blank" rel="noreferrer">Reverent Catholic Mass directory</a>
         </LayerRow>
         </div>
         <div role="tabpanel" id="map-panel-sources" aria-labelledby="map-tab-sources" hidden={tab !== 'sources'}>
@@ -179,12 +179,16 @@ export function MapLegend({ layers, onLayer, metric, onMetric, demographic, onDe
           <small><a href={crimeSource} target="_blank" rel="noreferrer">FBI UCR · Probative Growth</a></small>
         </div>}
         {layers.walkability && <div className="map-key-outlines">
-          <span>Walkability · EPA</span><small>County average, 1–20</small>
+          <span>Walkability · EPA</span><small>Denser checks show higher scores</small>
           {['Under 6', '6 to under 10', '10 to under 14', '14 and up'].map((label, index) =>
-            <span key={label}><i className="walk-key-swatch" style={{ borderColor: walkabilityColors[index] }} />{label}</span>)}
+            <span key={label}><i className="walk-key-swatch" style={{ backgroundSize: `${[12, 9, 7, 5][index]}px ${[12, 9, 7, 5][index]}px` }} />{label}</span>)}
         </div>}
         {layers.outdoors && region !== 'US' && zoom >= 7 && <span><i className="key-outdoors">▲</i>Outdoor places</span>}
-        {layers.churches && region !== 'US' && zoom >= 7 && <span><i className="key-church">✚</i>Catholic churches</span>}
+        {layers.churches && <div className="map-key-outlines">
+          <span><i className="key-church church-key-swatch">✚</i>Catholic churches</span>
+          {region === 'US' || zoom < 7 ? <small>Zoom in to see locations.</small> : null}
+          <small>Provided by <a href={reverentMassSource} target="_blank" rel="noreferrer">Reverent Catholic Mass</a></small>
+        </div>}
         {!layers.election && !layers.demographics && !layers.crime && !layers.walkability && (region === 'US' || ( (!layers.metrics || zoom < 6) && (zoom < 7 || (!layers.outdoors && !layers.churches)))) && <span><i className="key-base" />County boundaries</span>}
       </div>
     </aside>

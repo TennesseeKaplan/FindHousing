@@ -86,7 +86,7 @@ export const metricBreaks: Record<Metric, [number, number]> = { home: [285000, 3
 export const ageBreaks = [35, 40, 45];
 export const ageColors = ['#f6d77b', '#d8a67d', '#a26a82', '#562455'];
 export const walkabilityBreaks = [6, 10, 14];
-export const walkabilityColors = ['#91aa91', '#56966d', '#277747', '#075524'];
+export const reverentMassSource = 'https://reverentcatholicmass.com/map';
 
 export const nyCrimeSource = 'https://data.ny.gov/d/34dd-6g2j';
 export const crimeSource = 'https://doi.org/10.5281/zenodo.24011321';

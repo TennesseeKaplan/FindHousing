@@ -3,17 +3,9 @@ import argparse
 import csv
 import io
 import json
-import re
 from collections import defaultdict
 from pathlib import Path
 from zipfile import ZipFile
-
-
-def is_catholic_name(name):
-    return bool(re.search(r"\bcatholic\b", name, re.I)) and not re.search(
-        r"\b(?:old|independent|anglo|liberal|orthodox|apostolic|reformed)\s*[- ]?\s*catholic\b"
-        r"|\bcatholic\s+(?:apostolic|orthodox)\b", name, re.I
-    )
 
 
 def records(archive):
@@ -38,9 +30,9 @@ def main():
     state_codes["District of Columbia"] = "DC"
     allowed = set(state_codes.values())
     points = {code: [] for code in allowed}
-    county_points = defaultdict(lambda: (set(), set()))
+    county_points = defaultdict(set)
     natural = {"Summit", "Lake", "Beach", "Falls", "Glacier", "Spring", "Bay", "Island", "Cave", "Reservoir"}
-    cultural = {"Church", "Park", "Trail"}
+    cultural = {"Park", "Trail"}
     for path, classes, archived in [(args.names, natural, False), (args.archive, cultural, True)]:
         for row in records(path):
             if archived:
@@ -52,8 +44,6 @@ def main():
                 state = state_codes.get(state_name)
             if state not in allowed or category not in classes or "historical" in name.lower() or not lat or not lng:
                 continue
-            if category == "Church" and not is_catholic_name(name):
-                continue
             latitude, longitude = float(lat), float(lng)
             if not (-90 <= latitude <= 90 and -180 <= longitude <= 180) or latitude == longitude == 0:
                 continue
@@ -63,12 +53,7 @@ def main():
             points[state].append(point)
             state_code = row.get("STATE_NUMERIC", row.get("state_numeric", ""))
             county_code = row.get("COUNTY_NUMERIC", row.get("county_numeric", ""))
-            county_points[state_code + county_code][int(category != "Church")].add(point)
-    verified = Path(__file__).resolve().parents[1] / "src/places/verified-parishes.json"
-    for parish in json.loads(verified.read_text()):
-        point = (parish["name"], "Catholic parish", parish["lat"], parish["lng"])
-        points[parish["state"]].append(point)
-        county_points[parish["county"]][0].add(point)
+            county_points[state_code + county_code].add(point)
     args.points.mkdir(parents=True, exist_ok=True)
     for state, entries in points.items():
         if not entries:
@@ -106,9 +91,9 @@ def main():
             rate = prop.get("crime")
             if rate and rate.get("source") != "ny-dcjs" and rate.get("coverage", 0) < 90:
                 rate = None
-            churches, outdoor = county_points[prop["id"]]
+            outdoor = county_points[prop["id"]]
             facets[prop["id"]] = {"winner": prop.get("winner"), "crime": rate["rate"] if rate else None,
-                                  "churches": len(churches), "outdoors": len(outdoor)}
+                                  "churches": 0, "outdoors": len(outdoor)}
         write(path, data)
     write(args.index, sorted(index))
     write(args.facets, facets)

@@ -13,14 +13,15 @@ Open [Explore Places](https://tennesseekaplan.github.io/FindHousing/explore/) on
 - Housing and income use ACS B25077 for median owner-occupied home value, B25064 for median gross rent, and B19013 for median household income. The county snapshot retains published margins of error. At closer zoom, denser dots mark higher values. Local employment is available where QCEW private industry figures have been imported. [ACS bulk tables](https://www2.census.gov/programs-surveys/acs/summary_file/2024/table-based-SF/data/5YRData/) · [BLS QCEW](https://www.bls.gov/cew/downloadable-data-files.htm)
 - Violent crime figures use 2025 FBI UCR offense reports compiled by Probative Growth, version 2.1.0, adapted under CC BY 4.0. Rates are offenses per 100,000 residents served by reporting agencies. The app displays rates where agency coverage reaches 90% and uses red crosshatches of increasing density at 200, 400, and 700. Agencies are assigned to their headquarters county, and the underlying rates reflect the months agencies reported. [Data and methodology](https://doi.org/10.5281/zenodo.24011321) · [License](https://creativecommons.org/licenses/by/4.0/)
 - The five New York City boroughs use official 2024 New York State Division of Criminal Justice Services violent crime rates for county records missing from the national series. Purple hatches identify these borough rates under the same crime toggle. These rates use the borough population. [NY State DCJS county rates](https://data.ny.gov/d/34dd-6g2j)
-- Walkability is a population-weighted county average of the EPA National Walkability Index for populated block groups. The 2021 index is on a 1–20 scale. Green horizontal lines become darker and heavier as the score rises. County averages can obscure walkable neighborhoods and use the EPA source geography. [EPA walkability data](https://www.epa.gov/smartgrowth/smart-location-mapping#walkability)
-- Outdoor locations come from the USGS Domestic Names file. Catholic churches, parks, and trails come from the August 2021 GNIS archive. Church filtering uses explicit Catholic names and excludes ambiguous denominations. A small number of confirmed parish locations in Alaska and Wyoming come from OpenStreetMap and are listed in `src/places/verified-parishes.json`. The layer also links to the Reverent Catholic Mass directory. [OpenStreetMap attribution](https://www.openstreetmap.org/copyright) These are mapped locations, and operating status or public access should be checked with the linked search. Point files load at close zoom when a point layer is enabled and are reused during the session. On phones, closely spaced points open as a list. [USGS GNIS downloads](https://www.usgs.gov/us-board-on-geographic-names/download-gnis-data)
+- Walkability is a population-weighted county average of the EPA National Walkability Index for populated block groups. The 2021 index is on a 1–20 scale. A neutral checkerboard becomes denser as the score rises. It sits below the housing dots and crime hatches. County averages can obscure walkable neighborhoods and use the EPA source geography. [EPA walkability data](https://www.epa.gov/smartgrowth/smart-location-mapping#walkability)
+- Outdoor locations come from the USGS Domestic Names file. Parks and trails come from the August 2021 GNIS archive. Point files load at close zoom and are reused during the session. On phones, closely spaced points open as a list. [USGS GNIS downloads](https://www.usgs.gov/us-board-on-geographic-names/download-gnis-data)
+- Reverent Catholic Mass provides the curated Catholic church layer. The build stores public location names and coordinates with permission and matches them to counties for the church-count filter. Coverage reflects the directory. [Reverent Catholic Mass map](https://reverentcatholicmass.com/map)
 
 ## Storage and rebuilds
 
 GitHub Pages serves the processed data as static files. The state overview and county files are under `public/explore/place-geography`. Point files are under `public/explore/place-points`. Housing and jobs are in `src/places/county-metrics.json` and county search reads `src/places/county-index.json`. Raw downloads stay in the build workspace. The simplified national county file loads when crime or walkability is enabled. State views use the detailed county boundaries. The app uses public USGS tiles for the terrain view. County statistics and points load from the GitHub Pages files, with no Supabase connection.
 
-Use Python 3.11 and GDAL. Unpack the Census county shapefile and download the ACS tables, election returns, GNIS texts as ZIPs, and both crime CSVs from the sources above.
+Use Python 3.11 and GDAL with its Python bindings. Save the authorized Reverent Catholic Mass map HTML as a build input. Unpack the Census county shapefile and download the ACS tables, election returns, GNIS texts as ZIPs, and both crime CSVs from the sources above.
 
 ```sh
 python scripts/build_place_geography.py --boundaries path/to/cb_2025_us_county_5m.shp \
@@ -32,6 +33,10 @@ python scripts/build_place_layers.py --names path/to/DomesticNames_National_Text
   --crime-values path/to/crime-data-values.csv --ny-crime path/to/ny-rates.csv \
   --geography public/explore/place-geography \
   --points public/explore/place-points --index src/places/county-index.json \
+  --facets src/places/county-facets.json
+
+python scripts/build_reverent_churches.py --html path/to/reverent-map.html \
+  --geography public/explore/place-geography --points public/explore/place-points \
   --facets src/places/county-facets.json
 
 python scripts/build_place_overview.py --geography public/explore/place-geography \

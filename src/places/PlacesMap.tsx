@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import type { FeatureCollection, Geometry } from 'geojson';
 import 'leaflet/dist/leaflet.css';
-import { ageBreaks, ageColors, crimeBreaks, geographyLabel, metricBreaks, metrics, nyCrimeSource, reportableCrime, walkabilityBreaks, walkabilityColors } from './data';
+import { ageBreaks, ageColors, crimeBreaks, geographyLabel, metricBreaks, metrics, nyCrimeSource, reportableCrime, reverentMassSource, walkabilityBreaks } from './data';
 import type { CountyProperties, DemographicLayer, Metric, MetricsSnapshot } from './data';
 
 import walkability from './county-walkability.json';
@@ -30,16 +30,28 @@ type MapPoint = [name: string, category: string, latitude: number, longitude: nu
 function pointDetails([name, category]: MapPoint, region: string) {
   const fragment = document.createDocumentFragment();
   const description = document.createElement('p');
-  const archived = ['Church', 'Park', 'Trail'].includes(category);
-  description.textContent = category === 'Catholic parish'
-    ? `Catholic church mapped in OpenStreetMap in ${region}.`
-    : `${category === 'Church' ? 'Catholic church' : category} listed by USGS in ${region}.${archived ? ' Archival location, last updated in 2021.' : ''}`;
+  const archived = ['Park', 'Trail'].includes(category);
+  const church = category === 'Reverent Catholic Mass';
+  description.textContent = church
+    ? `Catholic church in ${region} listed by Reverent Catholic Mass.`
+    : `${category} listed by USGS in ${region}.${archived ? ' Archival location, last updated in 2021.' : ''}`;
   const link = document.createElement('a');
   link.href = `https://www.google.com/search?${new URLSearchParams({ q: `${name} ${region}` })}`;
   link.target = '_blank';
   link.rel = 'noopener noreferrer';
   link.textContent = 'Search on Google';
   fragment.append(description, link);
+  if (church) {
+    const source = document.createElement('a');
+    source.href = reverentMassSource;
+    source.target = '_blank';
+    source.rel = 'noopener noreferrer';
+    source.textContent = 'Reverent Catholic Mass';
+    const attribution = document.createElement('small');
+    attribution.className = 'poi-source';
+    attribution.append('Provided by ', source);
+    fragment.append(attribution);
+  }
   return fragment;
 }
 
@@ -85,7 +97,7 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, win
     const reportZoom = () => onZoom(instance.getZoom());
     instance.on('zoomend', reportZoom);
     reportZoom();
-    for (const [pane, order] of [['housingDots', 410], ['crimeHatch', 420], ['walkabilityLines', 425]] as const) {
+    for (const [pane, order] of [['walkabilityChecks', 405], ['housingDots', 410], ['crimeHatch', 420]] as const) {
       const overlay = instance.createPane(pane);
       overlay.style.zIndex = String(order);
       overlay.style.pointerEvents = 'none';
@@ -94,7 +106,7 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, win
     map.current = instance;
     instance.attributionControl.setPrefix(false);
     instance.attributionControl.addAttribution(
-      '<a href="https://www.census.gov/geographies/mapping-files/time-series/geo/cartographic-boundary.html">Census</a> · <a href="https://doi.org/10.7910/DVN/VOQCHQ">MIT Election Lab</a> · <a href="https://www.usgs.gov/us-board-on-geographic-names/download-gnis-data">USGS GNIS</a> · <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a>',
+      '<a href="https://www.census.gov/geographies/mapping-files/time-series/geo/cartographic-boundary.html">Census</a> · <a href="https://doi.org/10.7910/DVN/VOQCHQ">MIT Election Lab</a> · <a href="https://www.usgs.gov/us-board-on-geographic-names/download-gnis-data">USGS GNIS</a>',
     );
     const observer = new ResizeObserver(() => instance.invalidateSize({ pan: false }));
     observer.observe(container.current);
@@ -290,7 +302,7 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, win
         },
       },
       {
-        pane: 'walkabilityLines', enabled: layers.walkability, minimumZoom: 0, spacings: region === 'US' ? [6, 6, 6, 6] : [9, 9, 9, 9],
+        pane: 'walkabilityChecks', enabled: layers.walkability, minimumZoom: 0, spacings: region === 'US' ? [12, 9, 7, 5] : [18, 14, 11, 8],
         bucket: county => {
           const score = countyWalkability[county.id];
           return score == null ? -1 : walkabilityBreaks.filter(limit => score >= limit).length;
@@ -312,12 +324,18 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, win
           hatch.setAttribute('stroke', index > crimeBreaks.length ? '#681ba3' : '#ad152c');
           hatch.setAttribute('stroke-width', '0.9');
           pattern.append(hatch);
-        } else if (pane === 'walkabilityLines') {
-          const line = document.createElementNS(namespace, 'path');
-          line.setAttribute('d', `M0 ${spacing / 2}H${spacing}`);
-          line.setAttribute('stroke', walkabilityColors[index]);
-          line.setAttribute('stroke-width', String(1 + index * 0.35));
-          pattern.append(line);
+        } else if (pane === 'walkabilityChecks') {
+          const size = region === 'US' ? 1.6 : 2.2;
+          for (const offset of [0, spacing / 2]) {
+            const square = document.createElementNS(namespace, 'rect');
+            square.setAttribute('x', String(offset));
+            square.setAttribute('y', String(offset));
+            square.setAttribute('width', String(size));
+            square.setAttribute('height', String(size));
+            square.setAttribute('fill', '#23302b');
+            square.setAttribute('fill-opacity', '0.65');
+            pattern.append(square);
+          }
         } else {
           const dot = document.createElementNS(namespace, 'circle');
           dot.setAttribute('cx', String(spacing / 2));
@@ -370,7 +388,7 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, win
         requested = true;
         let pending = cache.get(region);
         if (!pending) {
-          pending = fetch(`./place-points/${region}.json?v=catholic`).then(response => {
+          pending = fetch(`./place-points/${region}.json?v=reverent-mass`).then(response => {
             if (!response.ok) throw new Error('Could not load points of interest');
             return response.json() as Promise<MapPoint[]>;
           }).catch(error => { cache.delete(region); throw error; });
@@ -384,7 +402,7 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, win
       const size = mobile ? 54 : 38;
       for (const point of points) {
         const [, category, lat, lng] = point;
-        const church = category === 'Church' || category === 'Catholic parish';
+        const church = category === 'Reverent Catholic Mass';
         if ((church ? !layers.churches : !layers.outdoors) || !bounds.contains([lat, lng])) continue;
         const pixel = instance.latLngToContainerPoint([lat, lng]);
         const cell = `${Math.floor(pixel.x / size)}:${Math.floor(pixel.y / size)}${mobile ? '' : `:${church}`}`;
@@ -397,7 +415,7 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, win
       for (const group of cells.values()) {
         const [name, category, lat, lng] = group[0];
         if (openPoint?.getLatLng().equals([lat, lng])) continue;
-        const church = category === 'Church' || category === 'Catholic parish';
+        const church = category === 'Reverent Catholic Mass';
         const nearby = group.length > 1;
         const title = nearby ? `${group.length} nearby places` : name;
         const heading = document.createElement('strong');
