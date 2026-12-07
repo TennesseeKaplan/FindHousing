@@ -2,8 +2,8 @@ import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import type { FeatureCollection, Geometry, Position } from 'geojson';
 import 'leaflet/dist/leaflet.css';
-import { ageBreaks, ageColors, crimeBreaks, geographyLabel, metricBreaks, metrics, nyCrimeSource, reportableCrime, reverentMassSource, walkabilityBreaks } from './data';
-import type { CountyProperties, DemographicLayer, Metric, MetricsSnapshot } from './data';
+import { ageBreaks, ageColors, crimeBreaks, electionContests, electionFor, electionStatus, geographyLabel, metricBreaks, metrics, nyCrimeSource, reportableCrime, texasElectionSource, reverentMassSource, walkabilityBreaks } from './data';
+import type { CountyProperties, DemographicLayer, ElectionContest, Metric, MetricsSnapshot } from './data';
 
 import walkability from './county-walkability.json';
 import medianAges from './median-ages.json';
@@ -76,13 +76,14 @@ function pointDetails([name, category, , , state]: MapPoint, region: string) {
   return fragment;
 }
 
-export function PlacesMap({ counties, snapshot, layers, metric, demographic, winner, selected, focus, mobileView, region, onState, onSelect, onDetails, mobile, onZoom, matching, overview, contextStates, states }: {
+export function PlacesMap({ counties, snapshot, layers, metric, demographic, contest, winner, selected, focus, mobileView, region, onState, onSelect, onDetails, mobile, onZoom, matching, overview, contextStates, states }: {
   counties: CountyCollection | null;
   snapshot: MetricsSnapshot | null;
   layers: MapLayers;
   metric: Metric;
   demographic: DemographicLayer;
   winner: string;
+  contest: ElectionContest;
   selected: string | null;
   focus: MapFocus;
   mobileView: 'map' | 'results';
@@ -221,20 +222,34 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, win
       const share = layers.demographics && demographic !== 'medianAge' ? county.demographics?.[demographic] : undefined;
       const age = layers.demographics && demographic === 'medianAge' ? medianAge[county.id] : undefined;
       const ageColor = age == null ? undefined : ageColors[ageBreaks.filter(limit => age >= limit).length];
-      const electionColor = county.winner === 'Republican' ? '#d77568' : county.winner === 'Democratic' ? '#719cc7' : '#a8bc9c';
-      const useElection = layers.election && (!winner || county.winner === winner);
+      const election = electionFor(contest, county);
+      const electionColor = election?.winner === 'Republican' ? '#d77568'
+        : election?.winner === 'Democratic' ? '#719cc7' : election?.winner === 'Other' ? '#b586bc' : '#a8bc9c';
+      const useElection = layers.election && Boolean(election?.winner) && (!winner || election?.winner === winner);
       const value = county.housing?.[metric] ?? snapshot?.counties[county.id]?.housing[metric]?.estimate;
       path.setStyle({
         color: isSelected ? '#123e37' : isMatch ? '#12635a' : '#f5faf3',
         weight: isSelected ? 3.5 : isMatch ? 2.2 : 0.85,
         fillColor: region === 'US' && isMatch ? '#31b19a' : useElection ? electionColor : share !== undefined ? `color-mix(in srgb, #fff4d9 ${share}%, #532713)` : ageColor ?? '#a8bc9c',
-        fillOpacity: dimmed ? 0.05 : region === 'US' && isMatch ? 0.72 : share !== undefined || ageColor ? 0.92 : isSelected ? 0.42 : useElection ? 0.29 + (county.margin ?? 0) * 0.22 : 0.13,
+        fillOpacity: dimmed ? 0.05 : region === 'US' && isMatch ? 0.72 : share !== undefined || ageColor ? 0.92 : isSelected ? 0.42 : useElection ? 0.29 + (election?.margin ?? 0) * 0.22 : 0.13,
       });
       const element = path.getElement();
       element?.classList.toggle('county-selected', isSelected);
       element?.setAttribute('aria-pressed', String(isSelected));
       const label = document.createElement('span');
       label.textContent = geographyLabel(county);
+      if (layers.election && election?.winner && election.voteShares) {
+        label.append(` · ${electionContests[contest]} · ${election.winner} · D ${election.voteShares.democratic.toFixed(1)}% / R ${election.voteShares.republican.toFixed(1)}%`);
+        if (contest !== 'president2024') label.append(` · ${electionStatus(election.status)}`);
+      }
+      if (contest === 'senate2026' && county.id === 'TX' && layers.election && election?.status === 'official') {
+        const official = document.createElement('a');
+        official.href = texasElectionSource;
+        official.textContent = 'Texas Secretary of State';
+        official.target = '_blank';
+        official.rel = 'noreferrer';
+        label.append(' · ', official);
+      }
       if (age != null) label.append(` · Median age ${age.toFixed(1)}`);
       if (county.housing && layers.metrics && value != null) {
         label.append(` · ${metrics[metric]} $${value.toLocaleString('en-US')}`);
@@ -243,7 +258,7 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, win
       else path.bindTooltip(label, { sticky: true });
     }
     if (selected) countyPaths.current.get(selected)?.bringToFront();
-  }, [counties, demographic, layers, matching, metric, region, selected, snapshot, winner]);
+  }, [counties, contest, demographic, layers, matching, metric, region, selected, snapshot, winner]);
 
   useEffect(() => {
     const instance = map.current;
@@ -277,6 +292,7 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, win
     const figures = document.createElement('dl');
     const housing = snapshot?.counties[focus.id]?.housing;
     for (const [label, value] of [
+      ['Typical market rent · Oct 2026', housing?.marketRent?.estimate],
       ['Median rent paid', housing?.rent?.estimate],
       ['Median home value', housing?.home?.estimate],
     ] as const) {
@@ -287,23 +303,24 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, win
       figures.append(term, estimate);
     }
     const source = document.createElement('small');
-    source.textContent = 'ACS ’20–’24';
+    source.textContent = housing?.marketRent?.estimate != null ? 'Zillow ZORI · Oct 2026 / ACS 2020–2024' : 'ACS 2020–2024';
     const details = document.createElement('button');
     details.type = 'button';
     details.textContent = 'County details';
     details.addEventListener('click', () => onDetails(focus.id));
     card.append(title, figures);
-    if (county.voteShares) {
+    const election = electionFor(contest, county);
+    if (election?.voteShares) {
       const vote = document.createElement('div');
       vote.className = 'popup-vote';
       const heading = document.createElement('strong');
-      heading.textContent = '2024 presidential vote';
+      heading.textContent = electionContests[contest];
       const split = document.createElement('div');
-      const { republican, democratic } = county.voteShares;
+      const { republican, democratic } = election.voteShares;
       split.textContent = `R ${republican.toFixed(1)}% · D ${democratic.toFixed(1)}%`;
       vote.append(heading, split);
       card.append(vote);
-      source.textContent += ' · MIT Election Lab';
+      source.textContent += contest === 'president2024' ? ' · MIT Election Lab' : ' · Call the Map / civicAPI';
     }
     const observation = reportableCrime(county);
     if (observation) {
@@ -326,7 +343,7 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, win
       .setContent(card)
       .openOn(instance);
     return () => { popup.remove(); };
-  }, [counties, focus, mobile, snapshot, onDetails]);
+  }, [contest, counties, focus, mobile, snapshot, onDetails]);
 
   useEffect(() => {
     const instance = map.current;
@@ -335,7 +352,7 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, win
     const namespace = 'http://www.w3.org/2000/svg';
     const overlays: { pane: string; enabled: boolean; minimumZoom: number; spacings: number[]; bucket: (county: CountyProperties) => number }[] = [
       {
-        pane: 'housingDots', enabled: layers.metrics && region !== 'US', minimumZoom: 6, spacings: [17, 12, 8],
+        pane: 'housingDots', enabled: layers.metrics && (region !== 'US' || metric === 'marketRent'), minimumZoom: region === 'US' ? 0 : 6, spacings: region === 'US' ? [10, 8, 5] : [17, 12, 8],
         bucket: county => {
           const value = snapshot?.counties[county.id]?.housing[metric]?.estimate;
           return value == null ? -1 : metricBreaks[metric].filter(limit => value >= limit).length;

@@ -1,3 +1,5 @@
+import currentElections from './elections-2026.json';
+
 export const industries = {
   retail: 'Retail trade',
   healthcare: 'Health care',
@@ -21,21 +23,24 @@ export const industries = {
 } as const;
 
 export type Industry = keyof typeof industries;
-export type Metric = 'home' | 'rent' | 'income';
+export type Metric = 'home' | 'rent' | 'marketRent' | 'income';
 
 export const metrics: Record<Metric, string> = {
   home: 'Median home value',
   rent: 'Median rent paid',
+  marketRent: 'Typical market rent',
   income: 'Median household income',
 };
 
 export interface Observation {
   estimate: number | null;
   marginOfError: number | null;
+  period?: string;
 }
 
 export interface CountyMetrics {
   housing: Partial<Record<Metric, Observation>>;
+  askingRent?: number;
   privateJobs?: Record<Industry | 'total', number | null>;
 }
 
@@ -81,8 +86,8 @@ export const points: { name: string; description: string; type: PoiType; icon: s
   { name: 'Mount Shasta', description: 'A volcanic peak in Northern California’s Cascade Range.', type: 'outdoors', icon: '▲', coordinates: [41.40919603, -122.19488836] },
 ];
 
-export const nationalMedians: Record<Metric, number> = { home: 332700, rent: 1413, income: 80734 };
-export const metricBreaks: Record<Metric, [number, number]> = { home: [285000, 385000], rent: [1200, 1650], income: [69000, 93000] };
+export const nationalMedians: Partial<Record<Metric, number>> = { home: 332700, rent: 1413, income: 84780 };
+export const metricBreaks: Record<Metric, [number, number]> = { home: [285000, 385000], rent: [1200, 1650], marketRent: [1500, 2300], income: [72000, 98000] };
 export const ageBreaks = [35, 40, 45];
 export const ageColors = ['#f6d77b', '#d8a67d', '#a26a82', '#562455'];
 export const walkabilityBreaks = [6, 10, 14];
@@ -123,7 +128,52 @@ export interface CountyProperties {
   winner?: 'Republican' | 'Democratic';
   margin?: number;
   voteShares?: { republican: number; democratic: number };
-  demographics?: Record<Demographic, number>;
+  demographics?: Partial<Record<Demographic, number>>;
+  demographicVintage?: string;
+}
+
+export const electionContests = {
+  senate2026: '2026 U.S. Senate', governor2026: '2026 governor', president2024: '2024 presidential vote',
+} as const;
+export type ElectionContest = keyof typeof electionContests;
+export const election2026Source = 'https://callthemap.com/results';
+export const texasElectionSource = 'https://electionresults.sos.state.tx.us/results.html';
+export const civicElectionSource = 'https://civicapi.org/';
+export const election2024Source = 'https://doi.org/10.7910/DVN/VOQCHQ';
+export const populationSource = 'https://www.census.gov/data/tables/time-series/demo/popest/2020s-counties-detail.html';
+export const streetEasySource = 'https://streeteasy.com/blog/data-dashboard/';
+export const marketRentSource = 'https://www.zillow.com/research/market-data/';
+export const currentIncomeSource = 'https://www.census.gov/programs-surveys/acs/news/data-releases/2025/release.html';
+
+type ElectionResult = {
+  winner?: string | null;
+  margin?: number;
+  voteShares?: { republican: number; democratic: number };
+  status?: string;
+};
+const electionData: Record<Exclude<ElectionContest, 'president2024'>, Record<string, number[]>> = currentElections;
+const parties = [undefined, 'Democratic', 'Republican', 'Other'];
+const statuses = [undefined, 'official', 'final', 'called', 'yes', 'no'];
+
+export function electionFor(contest: ElectionContest, geography: CountyProperties): ElectionResult | undefined {
+  if (contest === 'president2024') return geography;
+  const result = electionData[contest][geography.id];
+  if (!result) return undefined;
+  const [party, margin, democratic, republican, status] = result;
+  return { winner: parties[party], margin, voteShares: { democratic, republican }, status: statuses[status] };
+}
+
+export function currentElectionWinner(contest: Exclude<ElectionContest, 'president2024'>, id: string) {
+  return parties[electionData[contest][id]?.[0] ?? 0];
+}
+
+export function electionStatus(status?: string) {
+  if (status === 'official') return 'Official state returns';
+  if (status === 'final') return 'Listed as final';
+  if (status === 'called') return 'Race called';
+  if (status === 'yes') return 'Reporting marked complete';
+  if (status === 'no') return 'Reporting incomplete';
+  return 'Reporting status unavailable';
 }
 
 export function reportableCrime(county: CountyProperties) {

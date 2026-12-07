@@ -1,17 +1,23 @@
 import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Button, HTMLSelect, Switch } from '@blueprintjs/core';
-import { ageColors, crimeBreaks, crimeSource, demographics, metricBreaks, metrics, nationalMedians, reverentMassSource } from './data';
-import type { Demographic, DemographicLayer, Metric } from './data';
+import { ageColors, crimeBreaks, crimeSource, currentIncomeSource, civicElectionSource, demographics, election2026Source, electionContests, marketRentSource, metricBreaks, metrics, nationalMedians, populationSource, reverentMassSource, streetEasySource } from './data';
+import type { Demographic, DemographicLayer, ElectionContest, Metric } from './data';
 import type { MapLayers } from './PlacesMap';
 
 const ageGroups: Demographic[] = ['under18', 'age18to64', 'age65'];
-const raceGroups = (Object.keys(demographics) as Demographic[]).filter(value => !ageGroups.includes(value));
+const raceGroups = (Object.keys(demographics) as Demographic[]).filter(value => !ageGroups.includes(value) && value !== 'other');
 
 const mapSources = [
   ['Terrain and water', 'USGS The National Map', 'https://www.usgs.gov/programs/national-geospatial-program/national-map', 'Live tiles'],
   ['County boundaries', 'U.S. Census Bureau', 'https://www.census.gov/geographies/mapping-files/time-series/geo/cartographic-boundary.2025.html', '2025'],
-  ['Housing, income, demographics', 'American Community Survey', 'https://www.census.gov/programs-surveys/acs/data/summary-file.2024.html', '2020–2024'],
+  ['Rent paid, home values, income fallback', 'American Community Survey', 'https://www.census.gov/programs-surveys/acs/data/summary-file.2024.html', '2020–2024'],
+  ['Typical market rent', 'Zillow Research ZORI', marketRentSource, 'October 2026 · covered counties'],
+  ['NYC median asking rent', 'StreetEasy', streetEasySource, 'November 2026 · borough details'],
+  ['Household income', 'American Community Survey', currentIncomeSource, '2025 · 1-year where published'],
+  ['Age and race', 'Census Population Estimates', populationSource, 'Vintage 2025 · July population'],
+  ['2026 Senate and governors', 'Call the Map · CC BY 4.0', election2026Source, 'State and county official reporting feeds'],
+  ['2026 election data contributor', 'civicAPI', civicElectionSource, 'Some 2026 returns'],
   ['Private employment', 'BLS QCEW', 'https://www.bls.gov/cew/downloadable-data-files.htm', '2025 · selected counties'],
   ['Presidential vote', 'MIT Election Lab', 'https://doi.org/10.7910/DVN/VOQCHQ', '2024 presidential'],
   ['Reported violent crime', 'FBI UCR via Probative Growth', crimeSource, '2025 · at least 90% reported coverage'],
@@ -41,7 +47,7 @@ function LayerRow({ label, enabled, onChange, children }: {
   </div>;
 }
 
-export function MapLegend({ layers, onLayer, metric, onMetric, demographic, onDemographic, winner, onWinner, region, zoom, pickerOpen, onPicker }: {
+export function MapLegend({ layers, onLayer, metric, onMetric, demographic, onDemographic, winner, onWinner, contest, onContest, region, zoom, pickerOpen, onPicker }: {
   layers: MapLayers;
   region: string;
   zoom: number;
@@ -53,6 +59,8 @@ export function MapLegend({ layers, onLayer, metric, onMetric, demographic, onDe
   demographic: DemographicLayer;
   onDemographic: (demographic: DemographicLayer) => void;
   winner: string;
+  contest: ElectionContest;
+  onContest: (value: ElectionContest) => void;
   onWinner: (winner: string) => void;
 }) {
 
@@ -84,8 +92,14 @@ export function MapLegend({ layers, onLayer, metric, onMetric, demographic, onDe
         </div>
         <div role="tabpanel" id="map-panel-layers" aria-labelledby="map-tab-layers" hidden={tab !== 'layers'}>
         <p className="layer-section-label">County shading</p>
-        <LayerRow label="2024 presidential vote" enabled={layers.election} onChange={enabled => onLayer('election', enabled)}>
-          <HTMLSelect aria-label="Show 2024 presidential winners" fill value={winner} onChange={event => {
+        <LayerRow label="Election results" enabled={layers.election} onChange={enabled => onLayer('election', enabled)}>
+          <HTMLSelect aria-label="Map election contest" fill value={contest} onChange={event => {
+            onLayer('election', true);
+            onContest(event.currentTarget.value as ElectionContest);
+          }}>
+            {Object.entries(electionContests).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+          </HTMLSelect>
+          <HTMLSelect aria-label="Show election winners" fill value={winner} onChange={event => {
             onLayer('election', true);
             onWinner(event.currentTarget.value);
           }}>
@@ -97,7 +111,7 @@ export function MapLegend({ layers, onLayer, metric, onMetric, demographic, onDe
             <button type="button" aria-pressed={isAge} onClick={() => chooseDemographic('medianAge')}>Age</button>
             <button type="button" aria-pressed={!isAge} onClick={() => chooseDemographic(race)}>Race</button>
           </div>
-          {isAge ? <small>Median age compared with the U.S. median of 38.9 years.</small> :
+          {isAge ? <small>Median age · Census Vintage 2025.</small> :
             <HTMLSelect aria-label="Race and Hispanic origin" fill value={race} onChange={event => {
               const selected = event.currentTarget.value as Demographic;
               setRace(selected);
@@ -140,13 +154,14 @@ export function MapLegend({ layers, onLayer, metric, onMetric, demographic, onDe
       </button>
       <div id="map-key-items" className="map-key-items" hidden={!keyOpen}>
         {layers.election && <>
-          <span>2024 presidential vote</span>
+          <span>{electionContests[contest]}</span>
+          {contest !== 'president2024' && <small>Purple marks other winners. Neutral means no mapped winner.</small>}
           {(!winner || winner === 'Democratic') && <span><i className="key-dem" />Democratic winner</span>}
           {(!winner || winner === 'Republican') && <span><i className="key-rep" />Republican winner</span>}
         </>}
         {layers.demographics && (demographic === 'medianAge'
           ? <div className="map-key-outlines">
-            <span>Median age</span><small>U.S. median 38.9 years</small>
+            <span>Median age</span><small>Census Vintage 2025</small>
             {['Under 35', '35–39', '40–44', '45 and up'].map((label, index) =>
               <span key={label}><i className="age-key-swatch" style={{ background: ageColors[index] }} />{label}</span>)}
           </div>
@@ -154,9 +169,12 @@ export function MapLegend({ layers, onLayer, metric, onMetric, demographic, onDe
             <span>{demographics[demographic]}</span>
             <i aria-hidden="true" /><div><span>0% · lower</span><span>100% · higher</span></div>
           </div>)}
-        {layers.metrics && region !== 'US' && zoom >= 6 && <div className="map-key-outlines">
+        {layers.metrics && (region === 'US' ? metric === 'marketRent' : zoom >= 6) && <div className="map-key-outlines">
           <span>{metrics[metric]}</span>
-          <small>U.S. median ${nationalMedians[metric].toLocaleString('en-US')}</small>
+          {metric === 'marketRent'
+            ? <small><a href={marketRentSource} target="_blank" rel="noreferrer">Zillow ZORI · Oct 2026</a> · Blank where unavailable</small>
+            : nationalMedians[metric] != null && <small>U.S. median ${nationalMedians[metric]?.toLocaleString('en-US')}</small>}
+          {metric === 'income' && <small>ACS 2025 where available. Earlier figures elsewhere.</small>}
             <small>Denser dots show higher values.</small>
             <small>Tier breaks at ${metricBreaks[metric][0].toLocaleString()} and ${metricBreaks[metric][1].toLocaleString()}</small>
         </div>}

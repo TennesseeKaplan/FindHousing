@@ -7,8 +7,8 @@ import countyIndex from './county-index.json';
 import rawFacets from './county-facets.json';
 import walkability from './county-walkability.json';
 import medianAges from './median-ages.json';
-import { crimeSource, demographics, geographyLabel, industries, metrics, minimumCrimeCoverage, nyCrimeSource, reportableCrime } from './data';
-import type { CountyMetrics, CountyProperties, Demographic, DemographicLayer, Industry, Metric, MetricsSnapshot } from './data';
+import { civicElectionSource, crimeSource, currentElectionWinner, currentIncomeSource, demographics, election2024Source, election2026Source, electionContests, electionFor, electionStatus, geographyLabel, industries, marketRentSource, metrics, minimumCrimeCoverage, nyCrimeSource, populationSource, reportableCrime, streetEasySource } from './data';
+import type { CountyMetrics, CountyProperties, Demographic, DemographicLayer, ElectionContest, Industry, Metric, MetricsSnapshot } from './data';
 import { PlacesMap } from './PlacesMap';
 import type { CountyCollection, MapFocus, MapLayers } from './PlacesMap';
 import { MapLegend } from './MapLegend';
@@ -24,10 +24,11 @@ const initialLayers: MapLayers = {
 };
 
 const facets: Record<string, { winner: string | null; crime: number | null; churches: number; outdoors: number }> = rawFacets;
-const filterDefaults = { winner: '', income: 0, rent: 5000, home: 1500000, crime: 2000, churches: 0, outdoors: 0 };
+const filterDefaults = { contest: 'senate2026' as ElectionContest, winner: '', marketRent: 6000, income: 0, rent: 5000, home: 1500000, crime: 2000, churches: 0, outdoors: 0 };
 type CountyFilters = typeof filterDefaults;
 const numberFilters = [
   { key: 'income', label: 'Minimum median household income', min: 0, max: 200000, step: 5000, money: true },
+  { key: 'marketRent', label: 'Maximum typical market rent', min: 0, max: 6000, step: 100, money: true },
   { key: 'rent', label: 'Maximum median monthly rent paid', min: 0, max: 5000, step: 100, money: true },
   { key: 'home', label: 'Maximum median home value', min: 0, max: 1500000, step: 25000, money: true },
   { key: 'crime', label: 'Maximum reported violent offenses per 100,000', min: 0, max: 2000, step: 25, money: false },
@@ -35,7 +36,7 @@ const numberFilters = [
   { key: 'outdoors', label: 'Minimum mapped outdoor places', min: 0, max: 50, step: 1, money: false },
 ] as const;
 const formatFilter = (value: number, currency: boolean) => currency ? money.format(value) : value.toLocaleString();
-const isRestricted = (filters: CountyFilters) => Object.keys(filterDefaults).some(key => filters[key as keyof CountyFilters] !== filterDefaults[key as keyof CountyFilters]);
+const isRestricted = (filters: CountyFilters) => Object.keys(filterDefaults).some(key => key !== 'contest' && filters[key as keyof CountyFilters] !== filterDefaults[key as keyof CountyFilters]);
 
 function Source({ href, children }: { href: string; children: string }) {
   return <a href={href} target="_blank" rel="noreferrer" className="places-source">{children}</a>;
@@ -48,6 +49,10 @@ function Facts({ county }: { county?: CountyMetrics }) {
       return <div key={metric}>
         <dt>{metrics[metric]}</dt>
         <dd>{observation?.estimate == null ? 'Unavailable' : money.format(observation.estimate)}</dd>
+        {observation?.estimate != null &&
+          <small><Source href={metric === 'marketRent' ? marketRentSource : observation.period ? currentIncomeSource : censusSource}>
+            {metric === 'marketRent' ? 'Zillow ZORI · Oct 2026' : observation.period ? 'ACS 2025 · 1-year' : 'ACS 2020–2024 · 5-year'}
+          </Source></small>}
       </div>;
     })}
   </dl>;
@@ -88,7 +93,8 @@ export function ExplorePlaces() {
   const [limit, setLimit] = useState(40);
   const [layers, setLayers] = useState(initialLayers);
   const [demographic, setDemographic] = useState<DemographicLayer>('white');
-  const [metric, setMetric] = useState<Metric>('rent');
+  const [metric, setMetric] = useState<Metric>('marketRent');
+  const [contest, setContest] = useState<ElectionContest>('senate2026');
   const [winner, setWinner] = useState('');
   const [mobileView, setMobileView] = useState<'map' | 'results'>('map');
   const [activeCountyId, setActiveCountyId] = useState<string | null>(null);
@@ -99,23 +105,23 @@ export function ExplorePlaces() {
   useEffect(() => {
     const controller = new AbortController();
     const reportError = () => { if (!controller.signal.aborted) setMapError(true); };
-    loadJson<CountyCollection>('./place-geography/states.geojson', controller.signal).then(setStates).catch(reportError);
+    loadJson<CountyCollection>('./place-geography/states.geojson?v=2025-demographics', controller.signal).then(setStates).catch(reportError);
     loadJson<MetricsSnapshot>(metricsUrl, controller.signal).then(setSnapshot).catch(reportError);
     return () => controller.abort();
   }, []);
 
   useEffect(() => {
-    if (region !== 'US' || overview || (!layers.crime && !layers.walkability)) return;
+    if (region !== 'US' || overview || (!layers.crime && !layers.walkability && (!layers.metrics || metric !== 'marketRent'))) return;
     const controller = new AbortController();
     loadJson<CountyCollection>('./place-geography/county-overview.geojson', controller.signal).then(setOverview)
       .catch(() => { if (!controller.signal.aborted) setMapError(true); });
     return () => controller.abort();
-  }, [layers.crime, layers.walkability, overview, region]);
+  }, [layers.crime, layers.metrics, layers.walkability, metric, overview, region]);
 
   useEffect(() => {
     if (region === 'US') return;
     const controller = new AbortController();
-    loadJson<CountyCollection>(`./place-geography/${region}.geojson`, controller.signal)
+    loadJson<CountyCollection>(`./place-geography/${region}.geojson?v=2025-demographics`, controller.signal)
       .then(counties => setRegional({ region, counties }))
       .catch(() => { if (!controller.signal.aborted) setRegionError(true); });
     return () => controller.abort();
@@ -127,7 +133,9 @@ export function ExplorePlaces() {
     return new Set(countyIndex.filter(([id]) => {
       const { winner, crime, churches, outdoors } = facets[id];
       const housing = snapshot?.counties[id]?.housing;
-      return (!filters.winner || winner === filters.winner)
+      const electionWinner = filters.contest === 'president2024' ? winner : currentElectionWinner(filters.contest, id);
+      return (!filters.winner || electionWinner === filters.winner)
+        && (filters.marketRent === filterDefaults.marketRent || (housing?.marketRent?.estimate ?? Infinity) <= filters.marketRent)
         && (filters.income === filterDefaults.income || (housing?.income?.estimate ?? -1) >= filters.income)
         && (filters.rent === filterDefaults.rent || (housing?.rent?.estimate ?? Infinity) <= filters.rent)
         && (filters.home === filterDefaults.home || (housing?.home?.estimate ?? Infinity) <= filters.home)
@@ -140,7 +148,7 @@ export function ExplorePlaces() {
     if (!matching || region !== 'US') return;
     const controller = new AbortController();
     const stateIds = new Set(countyIndex.filter(([id]) => matching.has(id)).map(([, , state]) => state));
-    Promise.all([...stateIds].map(state => loadJson<CountyCollection>(`./place-geography/${state}.geojson`, controller.signal)))
+    Promise.all([...stateIds].map(state => loadJson<CountyCollection>(`./place-geography/${state}.geojson?v=2025-demographics`, controller.signal)))
       .then(collections => {
         if (controller.signal.aborted) return;
         setHighlight({ type: 'FeatureCollection', features: collections.flatMap(collection =>
@@ -161,7 +169,7 @@ export function ExplorePlaces() {
   const stateNames = new Map(stateOptions.map(state => [state.id, state.name]));
   const countyProperties = region === 'US' ? [] : mapGeography?.features.map(feature => feature.properties) ?? [];
   const activeCounty = countyProperties.find(county => county.id === activeCountyId);
-  const activeRent = activeCounty ? snapshot?.counties[activeCounty.id]?.housing.rent?.estimate : undefined;
+  const activeRent = activeCounty ? snapshot?.counties[activeCounty.id]?.housing.marketRent?.estimate : undefined;
   const detailCounty = countyProperties.find(county => county.id === detailsId);
   const detailCrime = detailCounty ? reportableCrime(detailCounty) : undefined;
   const detailWalkability = detailCounty ? countyWalkability[detailCounty.id] : undefined;
@@ -230,8 +238,11 @@ export function ExplorePlaces() {
   }
 
   const countyDetails = detailCounty && <>
-        <h3>Housing and income <Source href={censusSource}>ACS ’20–’24</Source></h3>
+        <h3>Housing and income</h3>
         <Facts county={detailMetrics} />
+        {detailMetrics?.askingRent != null && <p className="county-data-note">
+          Median asking rent <strong>{money.format(detailMetrics.askingRent)}</strong> <Source href={streetEasySource}>StreetEasy · Nov 2026</Source>
+        </p>}
         <p className="county-data-note">Median rent paid is the Census estimate for renter-occupied homes paying cash rent in 2020–2024. It includes applicable utilities and comes from existing tenancies.</p>
         <h3>Walkability <Source href={walkabilitySource}>EPA 2021</Source></h3>
         {detailWalkability == null ? <p>County score unavailable.</p> : <p>
@@ -246,13 +257,20 @@ export function ExplorePlaces() {
           : <p>{detailCounty.crime
             ? `Reporting agencies cover ${detailCounty.crime.coverage}% of residents, below the ${minimumCrimeCoverage}% required to show a rate.`
             : 'The source has no usable county rate for 2025.'}</p>}
-        {detailCounty.voteShares && <>
-          <h3>2024 presidential vote <Source href="https://doi.org/10.7910/DVN/VOQCHQ">MIT Election Lab</Source></h3>
-          <dl className="place-facts">
-            <div><dt>Republican</dt><dd>{detailCounty.voteShares.republican.toFixed(1)}%</dd></div>
-            <div><dt>Democratic</dt><dd>{detailCounty.voteShares.democratic.toFixed(1)}%</dd></div>
-          </dl>
-        </>}
+        {(Object.keys(electionContests) as ElectionContest[]).map(race => {
+          const result = electionFor(race, detailCounty);
+          if (!result?.voteShares) return null;
+          return <section key={race}>
+            <h3>{electionContests[race]} <Source href={race === 'president2024' ? election2024Source : election2026Source}>
+              {race === 'president2024' ? 'MIT Election Lab' : 'Call the Map'}
+            </Source></h3>
+            <dl className="place-facts">
+              <div><dt>Republican</dt><dd>{result.voteShares.republican.toFixed(1)}%</dd></div>
+              <div><dt>Democratic</dt><dd>{result.voteShares.democratic.toFixed(1)}%</dd></div>
+            </dl>
+            {race !== 'president2024' && <small>{electionStatus(result.status)} · <Source href={civicElectionSource}>civicAPI</Source></small>}
+          </section>;
+        })}
         {detailMetrics?.privateJobs && <details className="place-economy-details">
           <summary>Local economy</summary>
           <p>Largest reported private employers by industry in 2025. <Source href="https://www.bls.gov/cew/downloadable-data-files.htm">BLS QCEW</Source></p>
@@ -265,9 +283,12 @@ export function ExplorePlaces() {
         <details className="place-economy-details">
           <summary>County demographics</summary>
           {medianAge[detailCounty.id] != null && <p>Median age <strong>{medianAge[detailCounty.id].toFixed(1)} years</strong></p>}
-          <Source href={censusSource}>ACS ’20–’24</Source>
+          <Source href={detailCounty.demographicVintage ? populationSource : censusSource}>
+            {detailCounty.demographicVintage ? 'Census Vintage 2025' : 'ACS 2020–2024'}
+          </Source>
           <dl className="place-facts">{Object.entries(demographics).map(([id, label]) => {
             const value = detailCounty.demographics?.[id as Demographic];
+            if (value === undefined && detailCounty.demographicVintage) return null;
             return <div key={id}><dt>{label}</dt><dd>{value === undefined ? 'Unavailable' : `${value.toFixed(1)}%`}</dd></div>;
           })}</dl>
         </details>
@@ -298,7 +319,7 @@ export function ExplorePlaces() {
         <Button variant="minimal" icon="zoom-to-fit" text="Reset to U.S." onClick={() => applyFilters(filterDefaults)} />
       </nav>
       <div className="narrow-search-bar">
-        <Button icon="filter" text="Narrow your search" onClick={() => { setDraftFilters(filters); setFilterOpen(true); }} />
+        <Button icon="filter" text="Narrow your search" onClick={() => { setDraftFilters(isRestricted(filters) ? filters : { ...filters, contest }); setFilterOpen(true); }} />
         {filtering && <><span role="status">{matching?.size.toLocaleString()} matching counties nationwide</span>
           <Button variant="minimal" text="Clear filters" onClick={() => applyFilters(filterDefaults)} /></>}
       </div>
@@ -317,13 +338,13 @@ export function ExplorePlaces() {
           {(mapError || regionError) && <Callout intent="warning">Map boundaries or statistics could not be loaded.</Callout>}
           <div className="places-map-frame">
             <PlacesMap counties={mapGeography} region={region} onState={browseRegion} snapshot={snapshot} layers={layers} metric={metric}
-              demographic={demographic} winner={winner} selected={activeCountyId} focus={focus} mobileView={mobileView}
+              demographic={demographic} contest={contest} winner={winner} selected={activeCountyId} focus={focus} mobileView={mobileView}
               onSelect={selectCounty} onDetails={showCountyDetails} mobile={mobile} onZoom={setZoom}
               matching={matching} overview={overview} contextStates={region !== 'US' || filtering ? states : null} states={states} />
             <MapLegend layers={layers} onLayer={changeLayer} region={region} zoom={zoom}
               pickerOpen={layerPickerOpen} onPicker={setLayerPickerOpen}
               metric={metric} onMetric={setMetric} demographic={demographic} onDemographic={setDemographic}
-              winner={winner} onWinner={setWinner} />
+              winner={winner} onWinner={setWinner} contest={contest} onContest={setContest} />
           </div>
           {mobile && activeCounty && <section className="county-sheet" aria-label="Selected county">
             <div className="county-sheet-handle" aria-hidden="true"
@@ -340,7 +361,7 @@ export function ExplorePlaces() {
                 if (event.clientY - start > 24) setDetailsId(null);
               }}><span /></div>
             <div className="county-sheet-summary">
-              <div><h2>{geographyLabel(activeCounty)}</h2><span>Median rent paid {activeRent == null ? 'unavailable' : money.format(activeRent)}</span></div>
+              <div><h2>{geographyLabel(activeCounty)}</h2><span>Typical market rent {activeRent == null ? 'unavailable' : money.format(activeRent)}</span></div>
               <Button variant="minimal" aria-controls="mobile-county-details" aria-expanded={Boolean(detailCounty)}
                 text={detailCounty ? 'Collapse' : 'Full details'} onClick={() => setDetailsId(detailCounty ? null : activeCounty.id)} />
               <Button variant="minimal" icon="cross" aria-label="Close county sheet" onClick={() => {
@@ -381,7 +402,15 @@ export function ExplorePlaces() {
     <Dialog className="place-dialog county-filter-dialog" isOpen={filterOpen} onClose={() => setFilterOpen(false)} title="Narrow your search">
       <DialogBody>
         <form onSubmit={event => { event.preventDefault(); applyFilters(draftFilters); }}>
-          <label>2024 presidential winner
+          <label>Election contest
+            <HTMLSelect value={draftFilters.contest} onChange={event => {
+              const selected = event.currentTarget.value as ElectionContest;
+              setDraftFilters(old => ({ ...old, contest: selected }));
+            }}>
+              {Object.entries(electionContests).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+            </HTMLSelect>
+          </label>
+          <label>Election winner
             <HTMLSelect value={draftFilters.winner} onChange={event => setDraftFilters(old => ({ ...old, winner: event.currentTarget.value }))}>
               <option value="">Either party</option><option>Republican</option><option>Democratic</option>
             </HTMLSelect>
