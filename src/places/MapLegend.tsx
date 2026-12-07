@@ -8,6 +8,19 @@ import type { MapLayers } from './PlacesMap';
 const ageGroups: Demographic[] = ['under18', 'age18to64', 'age65'];
 const raceGroups = (Object.keys(demographics) as Demographic[]).filter(value => !ageGroups.includes(value));
 
+const mapSources = [
+  ['Terrain and water', 'USGS The National Map', 'https://www.usgs.gov/programs/national-geospatial-program/national-map', 'Live tiles'],
+  ['County boundaries', 'U.S. Census Bureau', 'https://www.census.gov/geographies/mapping-files/time-series/geo/cartographic-boundary.2025.html', '2025'],
+  ['Housing, income, demographics', 'American Community Survey', 'https://www.census.gov/programs-surveys/acs/data/summary-file.2024.html', '2020–2024'],
+  ['Private employment', 'BLS QCEW', 'https://www.bls.gov/cew/downloadable-data-files.htm', '2025 · selected counties'],
+  ['Presidential vote', 'MIT Election Lab', 'https://doi.org/10.7910/DVN/VOQCHQ', '2024 presidential'],
+  ['Reported violent crime', 'FBI UCR via Probative Growth', crimeSource, '2025 · at least 90% reported coverage'],
+  ['New York violent crime', 'NY State DCJS', 'https://data.ny.gov/d/34dd-6g2j', '2024 · NYC boroughs'],
+  ['Walkability', 'EPA National Walkability Index', 'https://www.epa.gov/smartgrowth/smart-location-mapping#walkability', '2021 index · county average'],
+  ['Outdoor places and Catholic churches', 'USGS GNIS', 'https://www.usgs.gov/us-board-on-geographic-names/download-gnis-data', 'Churches and some outdoor sites from 2021 archive'],
+  ['Additional Catholic parishes', 'OpenStreetMap', 'https://www.openstreetmap.org/copyright', 'Selected locations in AK and WY'],
+] as const;
+
 function LayerRow({ label, enabled, onChange, children }: {
   label: string;
   enabled: boolean;
@@ -44,6 +57,7 @@ export function MapLegend({ layers, onLayer, metric, onMetric, demographic, onDe
 }) {
 
   const [keyOpen, setKeyOpen] = useState(true);
+  const [tab, setTab] = useState<'layers' | 'sources'>('layers');
   const isAge = ageGroups.includes(demographic);
 
   function chooseDemographic(value: Demographic) {
@@ -56,9 +70,21 @@ export function MapLegend({ layers, onLayer, metric, onMetric, demographic, onDe
       <Button icon="layers" endIcon={pickerOpen ? 'chevron-up' : 'chevron-down'} className="layer-trigger"
         aria-expanded={pickerOpen} aria-controls="place-layer-controls" onClick={() => onPicker(!pickerOpen)} text="Layers" />
       <div className="layer-controls" id="place-layer-controls" hidden={!pickerOpen}>
+        <div className="layer-tabs source-tabs" role="tablist" aria-label="Layer information" onKeyDown={event => {
+          if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+          event.preventDefault();
+          const next = event.key === 'Home' ? 'layers' : event.key === 'End' ? 'sources' : tab === 'layers' ? 'sources' : 'layers';
+          setTab(next);
+          event.currentTarget.querySelector<HTMLButtonElement>(`#map-tab-${next}`)?.focus();
+        }}>
+          {(['layers', 'sources'] as const).map(id => <button key={id} type="button" role="tab" id={`map-tab-${id}`}
+            aria-selected={tab === id} aria-controls={`map-panel-${id}`} tabIndex={tab === id ? 0 : -1}
+            onClick={() => setTab(id)}>{id === 'layers' ? 'Layers' : 'Sources'}</button>)}
+        </div>
+        <div role="tabpanel" id="map-panel-layers" aria-labelledby="map-tab-layers" hidden={tab !== 'layers'}>
         <p className="layer-section-label">County shading</p>
-        <LayerRow label="Election results" enabled={layers.election} onChange={enabled => onLayer('election', enabled)}>
-          <HTMLSelect aria-label="Show county winners" fill value={winner} onChange={event => {
+        <LayerRow label="2024 presidential vote" enabled={layers.election} onChange={enabled => onLayer('election', enabled)}>
+          <HTMLSelect aria-label="Show 2024 presidential winners" fill value={winner} onChange={event => {
             onLayer('election', true);
             onWinner(event.currentTarget.value);
           }}>
@@ -85,7 +111,19 @@ export function MapLegend({ layers, onLayer, metric, onMetric, demographic, onDe
         </LayerRow>
         <LayerRow label="Reported violent crime" enabled={layers.crime} onChange={enabled => onLayer('crime', enabled)} />
         <LayerRow label="Outdoor places" enabled={layers.outdoors} onChange={enabled => onLayer('outdoors', enabled)} />
-        <LayerRow label="Churches" enabled={layers.churches} onChange={enabled => onLayer('churches', enabled)} />
+        <LayerRow label="Catholic churches" enabled={layers.churches} onChange={enabled => onLayer('churches', enabled)}>
+          <a href="https://reverentcatholicmass.com/map" target="_blank" rel="noreferrer">Reverent Catholic Mass directory</a>
+        </LayerRow>
+        </div>
+        <div role="tabpanel" id="map-panel-sources" aria-labelledby="map-tab-sources" hidden={tab !== 'sources'}>
+          <table className="map-source-table">
+            <thead><tr><th scope="col">Data</th><th scope="col">Source and vintage</th></tr></thead>
+            <tbody>{mapSources.map(([label, source, href, vintage]) => <tr key={label}>
+              <th scope="row">{label}</th>
+              <td><a href={href} target="_blank" rel="noreferrer">{source}</a><small>{vintage}</small></td>
+            </tr>)}</tbody>
+          </table>
+        </div>
       </div>
     </aside>
 
@@ -95,6 +133,7 @@ export function MapLegend({ layers, onLayer, metric, onMetric, demographic, onDe
       </button>
       <div id="map-key-items" className="map-key-items" hidden={!keyOpen}>
         {layers.election && <>
+          <span>2024 presidential vote</span>
           {(!winner || winner === 'Democratic') && <span><i className="key-dem" />Democratic winner</span>}
           {(!winner || winner === 'Republican') && <span><i className="key-rep" />Republican winner</span>}
         </>}
@@ -109,7 +148,8 @@ export function MapLegend({ layers, onLayer, metric, onMetric, demographic, onDe
             <small>Tier breaks at ${metricBreaks[metric][0].toLocaleString()} and ${metricBreaks[metric][1].toLocaleString()}</small>
         </div>}
         {layers.crime && <div className="map-key-outlines">
-          <span>Reported violent crime · 2025</span>
+          <span>Reported violent crime</span>
+          <small>2025 nationally · NYC 2024</small>
           {region === 'US' ? <small>Choose a state to see county rates.</small> : <>
             <small>Offenses per 100,000</small>
             {[
@@ -120,12 +160,13 @@ export function MapLegend({ layers, onLayer, metric, onMetric, demographic, onDe
             ].map((label, index) => <span key={label}>
               <i className="crime-key-swatch" style={{ backgroundSize: `${[10, 8, 5, 3][index]}px ${[10, 8, 5, 3][index]}px` }} />{label}
             </span>)}
-            <small>Blank means unavailable or coverage below 90%.</small>
+            <span><i className="crime-key-swatch crime-key-ny" />NYC boroughs · NY State, 2024</span>
+            <small>Red shows the 2025 FBI-based rates. Blanks mean unavailable or coverage below 90%.</small>
           </>}
           <small><a href={crimeSource} target="_blank" rel="noreferrer">FBI UCR · Probative Growth</a></small>
         </div>}
         {layers.outdoors && region !== 'US' && zoom >= 7 && <span><i className="key-outdoors">▲</i>Outdoor places</span>}
-        {layers.churches && region !== 'US' && zoom >= 7 && <span><i className="key-church">✚</i>Churches</span>}
+        {layers.churches && region !== 'US' && zoom >= 7 && <span><i className="key-church">✚</i>Catholic churches</span>}
         {!layers.election && !layers.demographics && (region === 'US' || (!layers.crime && (!layers.metrics || zoom < 6) && (zoom < 7 || (!layers.outdoors && !layers.churches)))) && <span><i className="key-base" />County boundaries</span>}
       </div>
     </aside>

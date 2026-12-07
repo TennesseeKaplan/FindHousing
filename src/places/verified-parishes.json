@@ -1,0 +1,34 @@
+[
+  {
+    "state": "AK",
+    "name": "Saint Benedict Catholic Church",
+    "lat": 61.1470955,
+    "lng": -149.9528492,
+    "source": "https://www.openstreetmap.org/relation/20307371",
+    "county": "02020"
+  },
+  {
+    "state": "AK",
+    "name": "Our Lady of Guadalupe Cathedral",
+    "lat": 61.1852542,
+    "lng": -149.9442714,
+    "source": "https://www.openstreetmap.org/way/800808721",
+    "county": "02020"
+  },
+  {
+    "state": "WY",
+    "name": "Cathedral of Saint Mary",
+    "lat": 41.1377293,
+    "lng": -104.817702,
+    "source": "https://www.openstreetmap.org/way/231108162",
+    "county": "56021"
+  },
+  {
+    "state": "WY",
+    "name": "Saint Matthew Catholic Church",
+    "lat": 44.2861336,
+    "lng": -105.4796433,
+    "source": "https://www.openstreetmap.org/way/264054647",
+    "county": "56005"
+  }
+]

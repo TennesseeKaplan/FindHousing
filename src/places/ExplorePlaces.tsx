@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
 import { Button, Callout, Dialog, DialogBody, HTMLSelect, InputGroup } from '@blueprintjs/core';
 import { Icon } from '../icons';
 import metricsUrl from './county-metrics.json?url';
 import countyIndex from './county-index.json';
-import { crimeSource, demographics, geographyLabel, industries, metrics, minimumCrimeCoverage } from './data';
+import rawFacets from './county-facets.json';
+import walkability from './county-walkability.json';
+import { crimeSource, demographics, geographyLabel, industries, metrics, minimumCrimeCoverage, nyCrimeSource, reportableCrime } from './data';
 import type { CountyMetrics, CountyProperties, Demographic, Industry, Metric, MetricsSnapshot } from './data';
 import { PlacesMap } from './PlacesMap';
 import type { CountyCollection, MapFocus, MapLayers } from './PlacesMap';
@@ -12,10 +14,26 @@ import { MapLegend } from './MapLegend';
 import './places.css';
 
 const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
+const walkabilitySource = 'https://www.epa.gov/smartgrowth/smart-location-mapping#walkability';
+const countyWalkability: Record<string, number> = walkability;
 const censusSource = 'https://www.census.gov/programs-surveys/acs/data/summary-file.2024.html';
 const initialLayers: MapLayers = {
   election: true, metrics: true, outdoors: true, churches: false, demographics: false, crime: false,
 };
+
+const facets: Record<string, { winner: string | null; crime: number | null; churches: number; outdoors: number }> = rawFacets;
+const filterDefaults = { winner: '', income: 0, rent: 5000, home: 1500000, crime: 2000, churches: 0, outdoors: 0 };
+type CountyFilters = typeof filterDefaults;
+const numberFilters = [
+  { key: 'income', label: 'Minimum median household income', min: 0, max: 200000, step: 5000, money: true },
+  { key: 'rent', label: 'Maximum median monthly rent', min: 0, max: 5000, step: 100, money: true },
+  { key: 'home', label: 'Maximum median home value', min: 0, max: 1500000, step: 25000, money: true },
+  { key: 'crime', label: 'Maximum reported violent offenses per 100,000', min: 0, max: 2000, step: 25, money: false },
+  { key: 'churches', label: 'Minimum mapped Catholic churches', min: 0, max: 25, step: 1, money: false },
+  { key: 'outdoors', label: 'Minimum mapped outdoor places', min: 0, max: 50, step: 1, money: false },
+] as const;
+const formatFilter = (value: number, currency: boolean) => currency ? money.format(value) : value.toLocaleString();
+const isRestricted = (filters: CountyFilters) => Object.keys(filterDefaults).some(key => filters[key as keyof CountyFilters] !== filterDefaults[key as keyof CountyFilters]);
 
 function Source({ href, children }: { href: string; children: string }) {
   return <a href={href} target="_blank" rel="noreferrer" className="places-source">{children}</a>;
@@ -52,6 +70,11 @@ export function ExplorePlaces() {
   const [layerPickerOpen, setLayerPickerOpen] = useState(false);
   const searchInput = useRef<HTMLInputElement>(null);
   const swipeStart = useRef<number | null>(null);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [draftFilters, setDraftFilters] = useState<CountyFilters>(filterDefaults);
+  const [filters, setFilters] = useState<CountyFilters>(filterDefaults);
+  const [highlight, setHighlight] = useState<CountyCollection | null>(null);
+  const [highlightPending, setHighlightPending] = useState(false);
   const [region, setRegion] = useState('US');
   const [states, setStates] = useState<CountyCollection | null>(null);
   const [regional, setRegional] = useState<{ region: string; counties: CountyCollection } | null>(null);
@@ -87,7 +110,40 @@ export function ExplorePlaces() {
     return () => controller.abort();
   }, [region]);
 
-  const mapGeography = region === 'US' ? states : regional?.region === region ? regional.counties : null;
+  const filtering = isRestricted(filters);
+  const matching = useMemo(() => {
+    if (!filtering) return null;
+    return new Set(countyIndex.filter(([id]) => {
+      const { winner, crime, churches, outdoors } = facets[id];
+      const housing = snapshot?.counties[id]?.housing;
+      return (!filters.winner || winner === filters.winner)
+        && (filters.income === filterDefaults.income || (housing?.income?.estimate ?? -1) >= filters.income)
+        && (filters.rent === filterDefaults.rent || (housing?.rent?.estimate ?? Infinity) <= filters.rent)
+        && (filters.home === filterDefaults.home || (housing?.home?.estimate ?? Infinity) <= filters.home)
+        && (filters.crime === filterDefaults.crime || (crime ?? Infinity) <= filters.crime)
+        && (churches ?? 0) >= filters.churches && (outdoors ?? 0) >= filters.outdoors;
+    }).map(([id]) => id));
+  }, [filtering, filters, snapshot]);
+
+  useEffect(() => {
+    if (!matching || region !== 'US') return;
+    const controller = new AbortController();
+    const stateIds = new Set(countyIndex.filter(([id]) => matching.has(id)).map(([, , state]) => state));
+    Promise.all([...stateIds].map(state => loadJson<CountyCollection>(`./place-geography/${state}.geojson`, controller.signal)))
+      .then(collections => {
+        if (controller.signal.aborted) return;
+        setHighlight({ type: 'FeatureCollection', features: collections.flatMap(collection =>
+          collection.features.filter(feature => matching.has(feature.properties.id))) });
+        setHighlightPending(false);
+      }).catch(() => {
+        if (controller.signal.aborted) return;
+        setRegionError(true);
+        setHighlightPending(false);
+      });
+    return () => controller.abort();
+  }, [matching, region]);
+
+  const mapGeography = region === 'US' ? filtering ? highlight : states : regional?.region === region ? regional.counties : null;
   const stateOptions = (states?.features.map(feature => feature.properties) ?? [])
     .sort((a, b) => a.name.localeCompare(b.name));
   const regionName = stateOptions.find(state => state.id === region)?.name ?? 'United States';
@@ -96,10 +152,13 @@ export function ExplorePlaces() {
   const activeCounty = countyProperties.find(county => county.id === activeCountyId);
   const activeRent = activeCounty ? snapshot?.counties[activeCounty.id]?.housing.rent?.estimate : undefined;
   const detailCounty = countyProperties.find(county => county.id === detailsId);
+  const detailCrime = detailCounty ? reportableCrime(detailCounty) : undefined;
+  const detailWalkability = detailCounty ? countyWalkability[detailCounty.id] : undefined;
   const detailMetrics = detailCounty ? snapshot?.counties[detailCounty.id] : undefined;
   const tokens = query.toLowerCase().trim().split(/[\s,]+/).filter(Boolean);
-  const countyResults = countyIndex.filter(([, name, state]) => {
+  const countyResults = countyIndex.filter(([id, name, state]) => {
     if (region !== 'US' && state !== region) return false;
+    if (matching && !matching.has(id)) return false;
     const terms = `${name} ${state} ${stateNames.get(state) ?? ''}`.toLowerCase();
     return tokens.every(token => terms.includes(token));
   }).sort((a, b) => a[1].localeCompare(b[1]));
@@ -107,6 +166,7 @@ export function ExplorePlaces() {
   function browseRegion(next: string) {
     setRegionError(false);
     setLayerPickerOpen(false);
+    if (next === 'US' && filtering) setHighlightPending(true);
     setRegion(next);
     setQuery('');
     setLimit(40);
@@ -117,6 +177,10 @@ export function ExplorePlaces() {
   }
 
   function selectCounty(county: CountyProperties, popup: Extract<MapFocus, { type: 'county' }>['popup']) {
+    if (region === 'US' && county.state) {
+      findCounty(county.id, county.state);
+      return;
+    }
     setDetailsId(null);
     setActiveCountyId(county.id);
     setFocus({ type: 'county', id: county.id, popup });
@@ -136,6 +200,15 @@ export function ExplorePlaces() {
     setMobileView('map');
   }
 
+  function applyFilters(next: CountyFilters) {
+    browseRegion('US');
+    setHighlight(null);
+    setHighlightPending(isRestricted(next));
+    setFilters({ ...next });
+    setDraftFilters(next);
+    setFilterOpen(false);
+  }
+
   function changeLayer(layer: keyof MapLayers, enabled: boolean) {
     setLayers(current => ({
       ...current,
@@ -148,10 +221,19 @@ export function ExplorePlaces() {
   const countyDetails = detailCounty && <>
         <h3>Housing and income <Source href={censusSource}>ACS ’20–’24</Source></h3>
         <Facts county={detailMetrics} />
-        <h3>Reported violent crime, 2025 <Source href={crimeSource}>FBI UCR · Probative Growth</Source></h3>
-        {detailCounty.crime && detailCounty.crime.coverage >= minimumCrimeCoverage
-          ? <p>{detailCounty.crime.rate.toLocaleString()} reported offenses per 100,000 residents served by reporting agencies. Those agencies cover {detailCounty.crime.coverage}% of residents.</p>
-          : <p>Rate unavailable{detailCounty.crime ? ` · ${detailCounty.crime.coverage}% reporting coverage` : ''}. The map requires at least {minimumCrimeCoverage}% reporting coverage.</p>}
+        <h3>Walkability <Source href={walkabilitySource}>EPA 2021</Source></h3>
+        {detailWalkability == null ? <p>County score unavailable.</p> : <p>
+          <strong>{detailWalkability.toFixed(1)} / 20</strong> · Population-weighted average of EPA block-group scores. Walkability can vary within the county.
+        </p>}
+        <h3>Reported violent crime, {detailCrime?.source === 'ny-dcjs' ? '2024' : '2025'} <Source href={detailCrime?.source === 'ny-dcjs' ? nyCrimeSource : crimeSource}>
+          {detailCrime?.source === 'ny-dcjs' ? 'NY State DCJS' : 'FBI UCR · Probative Growth'}
+        </Source></h3>
+        {detailCrime?.source === 'ny-dcjs'
+          ? <p>{detailCrime.rate.toLocaleString()} reported violent offenses per 100,000 residents. This is the New York State borough rate for 2024.</p>
+          : detailCrime ? <p>{detailCrime.rate.toLocaleString()} reported offenses per 100,000 residents served by reporting agencies. Those agencies cover {detailCrime.coverage}% of residents.</p>
+          : <p>{detailCounty.crime
+            ? `Reporting agencies cover ${detailCounty.crime.coverage}% of residents, below the ${minimumCrimeCoverage}% required to show a rate.`
+            : 'The source has no usable county rate for 2025.'}</p>}
         {detailCounty.voteShares && <>
           <h3>2024 presidential vote <Source href="https://doi.org/10.7910/DVN/VOQCHQ">MIT Election Lab</Source></h3>
           <dl className="place-facts">
@@ -200,8 +282,13 @@ export function ExplorePlaces() {
           setMobileView('map');
           setLayerPickerOpen(open => !open);
         }} />
-        <Button variant="minimal" icon="zoom-to-fit" text="Reset to U.S." onClick={() => browseRegion('US')} />
+        <Button variant="minimal" icon="zoom-to-fit" text="Reset to U.S." onClick={() => applyFilters(filterDefaults)} />
       </nav>
+      <div className="narrow-search-bar">
+        <Button icon="filter" text="Narrow your search" onClick={() => { setDraftFilters(filters); setFilterOpen(true); }} />
+        {filtering && <><span role="status">{matching?.size.toLocaleString()} matching counties nationwide</span>
+          <Button variant="minimal" text="Clear filters" onClick={() => applyFilters(filterDefaults)} /></>}
+      </div>
       <div className="places-workspace" data-mobile-view={mobileView}>
         <section className="places-map-panel" aria-label="Map and layers">
           <div className="places-map-toolbar">
@@ -211,13 +298,15 @@ export function ExplorePlaces() {
                 {stateOptions.map(state => <option key={state.id} value={state.id}>{state.name}</option>)}
               </HTMLSelect>
             </label>
-            <Button className="places-desktop-reset" variant="minimal" icon="zoom-to-fit" text="Reset to U.S." onClick={() => browseRegion('US')} />
+            <Button className="places-desktop-reset" variant="minimal" icon="zoom-to-fit" text="Reset to U.S." onClick={() => applyFilters(filterDefaults)} />
           </div>
+          {region === 'US' && highlightPending && <div className="county-filter-status" role="status">Loading matching county shapes…</div>}
           {(mapError || regionError) && <Callout intent="warning">Map boundaries or statistics could not be loaded.</Callout>}
           <div className="places-map-frame">
             <PlacesMap counties={mapGeography} region={region} onState={browseRegion} snapshot={snapshot} layers={layers} metric={metric}
               demographic={demographic} winner={winner} selected={activeCountyId} focus={focus} mobileView={mobileView}
-              onSelect={selectCounty} onDetails={showCountyDetails} mobile={mobile} onZoom={setZoom} />
+              onSelect={selectCounty} onDetails={showCountyDetails} mobile={mobile} onZoom={setZoom}
+              matching={matching} contextStates={region === 'US' && filtering ? states : null} />
             <MapLegend layers={layers} onLayer={changeLayer} region={region} zoom={zoom}
               pickerOpen={layerPickerOpen} onPicker={setLayerPickerOpen}
               metric={metric} onMetric={setMetric} demographic={demographic} onDemographic={setDemographic}
@@ -252,7 +341,7 @@ export function ExplorePlaces() {
 
         <section className="places-results" aria-label="Counties">
           <div className="places-results-heading"><div><h2>{regionName}</h2>
-            <span role="status">{region === 'US' && !tokens.length ? 'Choose a state or find a county' : `${countyResults.length.toLocaleString()} counties and equivalents`}</span></div></div>
+            <span role="status">{region === 'US' && !tokens.length && !filtering ? 'Choose a state or find a county' : `${countyResults.length.toLocaleString()} counties and equivalents`}</span></div></div>
           <div className="county-search">
             <InputGroup inputRef={searchInput} leftIcon="search" aria-label="Find a county" placeholder={region === 'US' ? 'County or state name' : `Search ${regionName} counties`}
               value={query} onChange={event => { setQuery(event.currentTarget.value); setLimit(40); }} />
@@ -263,18 +352,44 @@ export function ExplorePlaces() {
             <Button variant="minimal" small text="County details" onClick={() => showCountyDetails(activeCounty.id)} />
           </div>}
           <div className="county-search-results">
-            {region === 'US' && !tokens.length ? stateOptions.map(state =>
+            {filtering && countyResults.length === 0 && <p>No counties match these filters in this view.</p>}
+            {region === 'US' && !tokens.length && !filtering ? stateOptions.map(state =>
               <Button key={state.id} variant="minimal" alignText="left" text={state.name} onClick={() => browseRegion(state.id)} />)
               : countyResults.slice(0, limit).map(([id, label, state]) =>
                 <Button key={id} variant="minimal" alignText="left" active={id === activeCountyId}
                   text={region === 'US' ? `${label}, ${state}` : label} onClick={() => findCounty(id, state)} />)}
-            {(region !== 'US' || tokens.length > 0) && countyResults.length > limit &&
+            {(region !== 'US' || tokens.length > 0 || filtering) && countyResults.length > limit &&
               <Button variant="minimal" text="Show more counties" onClick={() => setLimit(current => current + 40)} />}
           </div>
         </section>
       </div>
     </main>
 
+    <Dialog className="place-dialog county-filter-dialog" isOpen={filterOpen} onClose={() => setFilterOpen(false)} title="Narrow your search">
+      <DialogBody>
+        <form onSubmit={event => { event.preventDefault(); applyFilters(draftFilters); }}>
+          <label>2024 presidential winner
+            <HTMLSelect value={draftFilters.winner} onChange={event => setDraftFilters(old => ({ ...old, winner: event.currentTarget.value }))}>
+              <option value="">Either party</option><option>Republican</option><option>Democratic</option>
+            </HTMLSelect>
+          </label>
+          {numberFilters.map(field => {
+            const value = draftFilters[field.key];
+            return <label className="county-filter-slider" key={field.key}>
+              <span>{field.label} <output>{value === filterDefaults[field.key] ? 'Any' : formatFilter(value, field.money)}</output></span>
+              <input type="range" min={field.min} max={field.max} step={field.step} value={value}
+                aria-label={field.label} aria-valuetext={value === filterDefaults[field.key] ? 'Any' : formatFilter(value, field.money)}
+                onChange={event => { const next = event.currentTarget.valueAsNumber; setDraftFilters(old => ({ ...old, [field.key]: next })); }} />
+            </label>;
+          })}
+          <p>Crime filters use reported rates where available. NYC borough rates are from 2024, and other county rates are from 2025. Point counts reflect mapped locations.</p>
+          <div className="county-filter-actions">
+            <Button type="button" variant="minimal" text="Reset choices" onClick={() => setDraftFilters(filterDefaults)} />
+            <Button type="submit" intent="primary" text="Show matching counties" disabled={!snapshot} />
+          </div>
+        </form>
+      </DialogBody>
+    </Dialog>
     {!mobile && <Dialog className="place-dialog" isOpen={Boolean(detailCounty)} onClose={() => setDetailsId(null)}
       title={detailCounty ? geographyLabel(detailCounty) : 'County details'}>
       {detailCounty && <DialogBody>{countyDetails}</DialogBody>}

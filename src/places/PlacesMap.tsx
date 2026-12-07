@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import type { FeatureCollection, Geometry } from 'geojson';
 import 'leaflet/dist/leaflet.css';
-import { crimeBreaks, geographyLabel, metricBreaks, metrics, minimumCrimeCoverage } from './data';
+import { crimeBreaks, geographyLabel, metricBreaks, metrics, nyCrimeSource, reportableCrime } from './data';
 import type { CountyProperties, Demographic, Metric, MetricsSnapshot } from './data';
 
 export type CountyCollection = FeatureCollection<Geometry, CountyProperties>;
@@ -25,7 +25,9 @@ function pointDetails([name, category]: MapPoint, region: string) {
   const fragment = document.createDocumentFragment();
   const description = document.createElement('p');
   const archived = ['Church', 'Park', 'Trail'].includes(category);
-  description.textContent = `${category} listed by USGS in ${region}.${archived ? ' Archival location, last updated in 2021.' : ''}`;
+  description.textContent = category === 'Catholic parish'
+    ? `Catholic church mapped in OpenStreetMap in ${region}.`
+    : `${category === 'Church' ? 'Catholic church' : category} listed by USGS in ${region}.${archived ? ' Archival location, last updated in 2021.' : ''}`;
   const link = document.createElement('a');
   link.href = `https://www.google.com/search?${new URLSearchParams({ q: `${name} ${region}` })}`;
   link.target = '_blank';
@@ -35,7 +37,7 @@ function pointDetails([name, category]: MapPoint, region: string) {
   return fragment;
 }
 
-export function PlacesMap({ counties, snapshot, layers, metric, demographic, winner, selected, focus, mobileView, region, onState, onSelect, onDetails, mobile, onZoom }: {
+export function PlacesMap({ counties, snapshot, layers, metric, demographic, winner, selected, focus, mobileView, region, onState, onSelect, onDetails, mobile, onZoom, matching, contextStates }: {
   counties: CountyCollection | null;
   snapshot: MetricsSnapshot | null;
   layers: MapLayers;
@@ -47,6 +49,8 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, win
   mobileView: 'map' | 'results';
   mobile: boolean;
   onZoom: (zoom: number) => void;
+  matching: Set<string> | null;
+  contextStates: CountyCollection | null;
   region: string;
   onState: (id: string) => void;
   onSelect: (county: CountyProperties, position: L.LatLng) => void;
@@ -83,12 +87,24 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, win
     map.current = instance;
     instance.attributionControl.setPrefix(false);
     instance.attributionControl.addAttribution(
-      '<a href="https://www.census.gov/geographies/mapping-files/time-series/geo/cartographic-boundary.html">Census</a> · <a href="https://doi.org/10.7910/DVN/VOQCHQ">MIT Election Lab</a> · <a href="https://www.usgs.gov/us-board-on-geographic-names/download-gnis-data">USGS GNIS</a>',
+      '<a href="https://www.census.gov/geographies/mapping-files/time-series/geo/cartographic-boundary.html">Census</a> · <a href="https://doi.org/10.7910/DVN/VOQCHQ">MIT Election Lab</a> · <a href="https://www.usgs.gov/us-board-on-geographic-names/download-gnis-data">USGS GNIS</a> · <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a>',
     );
     const observer = new ResizeObserver(() => instance.invalidateSize({ pan: false }));
     observer.observe(container.current);
     return () => { observer.disconnect(); instance.remove(); map.current = null; };
   }, [onZoom]);
+
+  useEffect(() => {
+    const instance = map.current;
+    if (!instance || !contextStates) return;
+    const outline = L.geoJSON(contextStates, {
+      interactive: false,
+      filter: feature => !['AK', 'HI'].includes(feature.properties.id),
+      style: { fill: false, color: '#596b66', weight: 1, opacity: 0.65 },
+    }).addTo(instance);
+    outline.bringToBack();
+    return () => { outline.remove(); };
+  }, [contextStates]);
 
   useEffect(() => {
     const instance = map.current;
@@ -100,7 +116,7 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, win
         const path = countyLayer as L.Polygon;
         countyPaths.current.set(county.id, path);
         path.on('click', (event: L.LeafletMouseEvent) => {
-          if (region === 'US') selectState.current(county.id);
+          if (region === 'US' && county.id.length === 2) selectState.current(county.id);
           else select.current(county, event.latlng);
         });
       },
@@ -119,7 +135,7 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, win
           event.preventDefault();
           event.stopPropagation();
           const path = countyPaths.current.get(county.id);
-          if (region === 'US') selectState.current(county.id);
+          if (region === 'US' && county.id.length === 2) selectState.current(county.id);
           else if (path) select.current(county, path.getBounds().getCenter());
         }
       });
@@ -134,15 +150,17 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, win
       const path = countyPaths.current.get(county.id);
       if (!path) continue;
       const isSelected = county.id === selected;
+      const isMatch = matching?.has(county.id);
+      const dimmed = matching != null && !isMatch && !isSelected;
       const share = layers.demographics ? county.demographics?.[demographic] : undefined;
       const electionColor = county.winner === 'Republican' ? '#d77568' : county.winner === 'Democratic' ? '#719cc7' : '#a8bc9c';
       const useElection = layers.election && (!winner || county.winner === winner);
       const value = county.housing?.[metric] ?? snapshot?.counties[county.id]?.housing[metric]?.estimate;
       path.setStyle({
-        color: isSelected ? '#1b422f' : '#f5faf3',
-        weight: isSelected ? 3.5 : 0.85,
-        fillColor: useElection ? electionColor : share !== undefined ? `color-mix(in srgb, #faf2df ${share}%, #805031)` : '#a8bc9c',
-        fillOpacity: isSelected ? 0.42 : useElection ? 0.29 + (county.margin ?? 0) * 0.22 : share !== undefined ? 0.42 : 0.13,
+        color: isSelected ? '#123e37' : isMatch ? '#12635a' : '#f5faf3',
+        weight: isSelected ? 3.5 : isMatch ? 2.2 : 0.85,
+        fillColor: region === 'US' && isMatch ? '#31b19a' : useElection ? electionColor : share !== undefined ? `color-mix(in srgb, #fff4d9 ${share}%, #532713)` : '#a8bc9c',
+        fillOpacity: dimmed ? 0.05 : region === 'US' && isMatch ? 0.72 : share !== undefined ? 0.92 : isSelected ? 0.42 : useElection ? 0.29 + (county.margin ?? 0) * 0.22 : 0.13,
       });
       const element = path.getElement();
       element?.classList.toggle('county-selected', isSelected);
@@ -156,7 +174,7 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, win
       else path.bindTooltip(label, { sticky: true });
     }
     if (selected) countyPaths.current.get(selected)?.bringToFront();
-  }, [counties, demographic, layers, metric, selected, snapshot, winner]);
+  }, [counties, demographic, layers, matching, metric, region, selected, snapshot, winner]);
 
   useEffect(() => {
     const instance = map.current;
@@ -169,10 +187,13 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, win
       const bounds = countyPaths.current.get(focus.id)?.getBounds();
       if (bounds?.isValid()) instance.fitBounds(bounds, { maxZoom: 9, padding: mobile ? [19, 27] : [34, 44], animate: true });
     } else {
-      const bounds = region === 'US' ? nationalBounds : L.featureGroup([...countyPaths.current.values()]).getBounds();
+      const geometryBounds = L.featureGroup([...countyPaths.current.values()]).getBounds();
+      const onlyNoncontiguousMatches = matching && counties.features.length > 0
+        && counties.features.every(feature => feature.properties.state === 'AK' || feature.properties.state === 'HI');
+      const bounds = region === 'US' && !onlyNoncontiguousMatches ? nationalBounds : geometryBounds;
       if (bounds.isValid()) instance.fitBounds(bounds, { padding: [20, 28], maxZoom: 9, animate: true });
     }
-  }, [counties, focus, mobile, mobileView, region]);
+  }, [counties, focus, matching, mobile, mobileView, region]);
 
   useEffect(() => {
     const instance = map.current;
@@ -215,9 +236,19 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, win
       card.append(vote);
       source.textContent += ' · MIT Election Lab';
     }
-    if (county.crime && county.crime.coverage >= minimumCrimeCoverage) {
+    const observation = reportableCrime(county);
+    if (observation) {
       const crime = document.createElement('p');
-      crime.textContent = `Violent crime (2025): ${county.crime.rate.toLocaleString()} per 100,000`;
+      const stateRate = observation.source === 'ny-dcjs';
+      crime.textContent = `Violent crime (${stateRate ? '2024' : '2025'}): ${observation.rate.toLocaleString()} per 100,000`;
+      if (stateRate) {
+        const attribution = document.createElement('a');
+        attribution.href = nyCrimeSource;
+        attribution.target = '_blank';
+        attribution.rel = 'noopener noreferrer';
+        attribution.textContent = 'NY State DCJS';
+        crime.append(' · ', attribution);
+      }
       card.append(crime);
     }
     card.append(source, details);
@@ -241,9 +272,11 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, win
         },
       },
       {
-        pane: 'crimeHatch', enabled: layers.crime, minimumZoom: 0, spacings: [20, 14, 9, 6],
-        bucket: county => county.crime && county.crime.coverage >= minimumCrimeCoverage
-          ? crimeBreaks.filter(limit => county.crime!.rate >= limit).length : -1,
+        pane: 'crimeHatch', enabled: layers.crime, minimumZoom: 0, spacings: [20, 14, 9, 6, 20, 14, 9, 6],
+        bucket: county => {
+          const crime = reportableCrime(county);
+          return crime ? crimeBreaks.filter(limit => crime.rate >= limit).length + (crime.source === 'ny-dcjs' ? crimeBreaks.length + 1 : 0) : -1;
+        },
       },
     ];
     const cleanups = overlays.filter(overlay => overlay.enabled).map(({ pane, minimumZoom, spacings, bucket }) => {
@@ -258,7 +291,7 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, win
         if (pane === 'crimeHatch') {
           const hatch = document.createElementNS(namespace, 'path');
           hatch.setAttribute('d', `M0 0L${spacing} ${spacing}M0 ${spacing}L${spacing} 0`);
-          hatch.setAttribute('stroke', '#ad152c');
+          hatch.setAttribute('stroke', index > crimeBreaks.length ? '#681ba3' : '#ad152c');
           hatch.setAttribute('stroke-width', '0.9');
           pattern.append(hatch);
         } else {
@@ -274,7 +307,7 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, win
       instance.getPane(pane)?.querySelector('svg')?.prepend(definitions);
       const overlay = L.geoJSON(counties, {
         pane, interactive: false,
-        filter: feature => bucket(feature.properties) >= 0,
+        filter: feature => (!matching || matching.has(feature.properties.id)) && bucket(feature.properties) >= 0,
         style: feature => ({
           renderer, stroke: false, fill: true, fillOpacity: pane === 'crimeHatch' ? 0.7 : 0.8,
           fillColor: feature ? `url(#${pane}-${bucket(feature.properties)})` : undefined,
@@ -290,7 +323,7 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, win
       return () => { instance.off('zoomend', show); overlay.remove(); renderer.remove(); };
     });
     return () => cleanups.forEach(cleanup => cleanup());
-  }, [counties, snapshot, layers.metrics, layers.crime, metric, region]);
+  }, [counties, snapshot, layers.metrics, layers.crime, matching, metric, region]);
 
   useEffect(() => {
     const instance = map.current;
@@ -313,7 +346,7 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, win
         requested = true;
         let pending = cache.get(region);
         if (!pending) {
-          pending = fetch(`./place-points/${region}.json`).then(response => {
+          pending = fetch(`./place-points/${region}.json?v=catholic`).then(response => {
             if (!response.ok) throw new Error('Could not load points of interest');
             return response.json() as Promise<MapPoint[]>;
           }).catch(error => { cache.delete(region); throw error; });
@@ -327,7 +360,7 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, win
       const size = mobile ? 54 : 38;
       for (const point of points) {
         const [, category, lat, lng] = point;
-        const church = category === 'Church';
+        const church = category === 'Church' || category === 'Catholic parish';
         if ((church ? !layers.churches : !layers.outdoors) || !bounds.contains([lat, lng])) continue;
         const pixel = instance.latLngToContainerPoint([lat, lng]);
         const cell = `${Math.floor(pixel.x / size)}:${Math.floor(pixel.y / size)}${mobile ? '' : `:${church}`}`;
@@ -340,7 +373,7 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, win
       for (const group of cells.values()) {
         const [name, category, lat, lng] = group[0];
         if (openPoint?.getLatLng().equals([lat, lng])) continue;
-        const church = category === 'Church';
+        const church = category === 'Church' || category === 'Catholic parish';
         const nearby = group.length > 1;
         const title = nearby ? `${group.length} nearby places` : name;
         const heading = document.createElement('strong');
@@ -385,5 +418,5 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, win
     };
   }, [layers.outdoors, layers.churches, mobile, region]);
 
-  return <div className="places-map" ref={container} role="region" aria-label={region === 'US' ? "United States map with selectable states" : "Map with selectable counties"} />;
+  return <div className="places-map" ref={container} role="region" aria-label={region === 'US' && !matching ? "United States map with selectable states" : "Map with selectable counties"} />;
 }

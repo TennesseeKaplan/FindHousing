@@ -2,15 +2,19 @@
 
 Open [Explore Places](https://tennesseekaplan.github.io/FindHousing/explore/) on GitHub Pages or run `npm run dev` and open `http://localhost:3000/explore/`. Use the map or the county search to navigate. **Reset to U.S.** returns to the national view. Use **Map region** to select Alaska or Hawaii.
 
+**Narrow your search** intersects selected county criteria. Missing crime and housing figures cannot satisfy an active limit. The map filters against the same rates and publicly mapped point counts shown in the data sources. Open **Layers → Sources** for links and vintages.
+
 ## Map data
 
 - The USGS Topo basemap loads terrain, land cover, and hydrography tiles at the current zoom. The National Map serves the tiles without an API key. [USGS The National Map](https://www.usgs.gov/programs/national-geospatial-program/national-map)
 
 - Boundaries are the 2025 Census county cartographic files at 1:5,000,000 scale. The national overview uses simplified state outlines derived from those counties. [Census boundaries](https://www.census.gov/geographies/mapping-files/time-series/geo/cartographic-boundary.2025.html)
-- County and state map fills use 2024 presidential returns from the MIT Election Data and Science Lab or 2020–2024 ACS age and race or Hispanic origin shares from B01001 and B03002. Election returns with unmatched geography remain blank. [Election returns](https://doi.org/10.7910/DVN/VOQCHQ) · [ACS tables](https://www.census.gov/programs-surveys/acs/data/summary-file.2024.html)
+- County and state map fills use 2024 presidential returns from the MIT Election Data and Science Lab or 2020–2024 ACS age and race or Hispanic origin shares from B01001 and B03002. The election layer is labeled by contest and year. Election returns with unmatched geography remain blank. [Election returns](https://doi.org/10.7910/DVN/VOQCHQ) · [ACS tables](https://www.census.gov/programs-surveys/acs/data/summary-file.2024.html)
 - Housing and income use ACS B25077 for median owner-occupied home value, B25064 for median gross rent, and B19013 for median household income. The county snapshot retains published margins of error. At closer zoom, denser dots mark higher values. Local employment is available where QCEW private industry figures have been imported. [ACS bulk tables](https://www2.census.gov/programs-surveys/acs/summary_file/2024/table-based-SF/data/5YRData/) · [BLS QCEW](https://www.bls.gov/cew/downloadable-data-files.htm)
 - Violent crime figures use 2025 FBI UCR offense reports compiled by Probative Growth, version 2.1.0, adapted under CC BY 4.0. Rates are offenses per 100,000 residents served by reporting agencies. The app displays rates where agency coverage reaches 90% and uses red crosshatches of increasing density at 200, 400, and 700. Agencies are assigned to their headquarters county, and the underlying rates reflect the months agencies reported. [Data and methodology](https://doi.org/10.5281/zenodo.24011321) · [License](https://creativecommons.org/licenses/by/4.0/)
-- Outdoor locations come from the USGS Domestic Names file. Churches, parks, and trails come from the August 2021 GNIS archive. These are mapped locations, and operating status or public access should be checked with the linked search. Point files load at close zoom when a point layer is enabled and are reused during the session. On phones, closely spaced points open as a list. [USGS GNIS downloads](https://www.usgs.gov/us-board-on-geographic-names/download-gnis-data)
+- The five New York City boroughs use official 2024 New York State Division of Criminal Justice Services violent crime rates for county records missing from the national series. Purple hatches identify these borough rates under the same crime toggle. These rates use the borough population. [NY State DCJS county rates](https://data.ny.gov/d/34dd-6g2j)
+- Walkability is a population-weighted county average of the EPA National Walkability Index for populated block groups. The 2021 index is on a 1–20 scale. County averages can obscure walkable neighborhoods and use the EPA source geography. [EPA walkability data](https://www.epa.gov/smartgrowth/smart-location-mapping#walkability)
+- Outdoor locations come from the USGS Domestic Names file. Catholic churches, parks, and trails come from the August 2021 GNIS archive. Church filtering uses explicit Catholic names and excludes ambiguous denominations. A small number of confirmed parish locations in Alaska and Wyoming come from OpenStreetMap and are listed in `src/places/verified-parishes.json`. The layer also links to the Reverent Catholic Mass directory. [OpenStreetMap attribution](https://www.openstreetmap.org/copyright) These are mapped locations, and operating status or public access should be checked with the linked search. Point files load at close zoom when a point layer is enabled and are reused during the session. On phones, closely spaced points open as a list. [USGS GNIS downloads](https://www.usgs.gov/us-board-on-geographic-names/download-gnis-data)
 
 ## Storage and rebuilds
 
@@ -25,8 +29,13 @@ python scripts/build_place_geography.py --boundaries path/to/cb_2025_us_county_5
 
 python scripts/build_place_layers.py --names path/to/DomesticNames_National_Text.zip \
   --archive path/to/NationalFile.zip --crime path/to/crime-data.csv \
-  --crime-values path/to/crime-data-values.csv --geography public/explore/place-geography \
-  --points public/explore/place-points --index src/places/county-index.json
+  --crime-values path/to/crime-data-values.csv --ny-crime path/to/ny-rates.csv \
+  --geography public/explore/place-geography \
+  --points public/explore/place-points --index src/places/county-index.json \
+  --facets src/places/county-facets.json
+
+python scripts/build_county_walkability.py --counties src/places/county-index.json \
+  --output src/places/county-walkability.json
 
 python scripts/build_place_metrics.py --acs-dir path/to/acs --qcew-dir path/to/qcew \
   --output src/places/county-metrics.json

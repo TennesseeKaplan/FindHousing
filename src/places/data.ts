@@ -83,6 +83,7 @@ export const points: { name: string; description: string; type: PoiType; icon: s
 
 export const nationalMedians: Record<Metric, number> = { home: 332700, rent: 1413, income: 80734 };
 export const metricBreaks: Record<Metric, [number, number]> = { home: [285000, 385000], rent: [1200, 1650], income: [69000, 93000] };
+export const nyCrimeSource = 'https://data.ny.gov/d/34dd-6g2j';
 export const crimeSource = 'https://doi.org/10.5281/zenodo.24011321';
 export const crimeBreaks = [200, 400, 700];
 export const minimumCrimeCoverage = 90;
@@ -111,11 +112,17 @@ export interface CountyProperties {
   name: string;
   label?: string;
   housing?: Partial<Record<Metric, number>>;
-  crime?: { rate: number; coverage: number };
+  crime?: { rate: number; coverage: number; source?: never } | { rate: number; source: 'ny-dcjs'; coverage?: never };
+  state?: string;
   winner?: 'Republican' | 'Democratic';
   margin?: number;
   voteShares?: { republican: number; democratic: number };
   demographics?: Record<Demographic, number>;
+}
+
+export function reportableCrime(county: CountyProperties) {
+  const crime = county.crime;
+  return crime && (crime.source === 'ny-dcjs' || (crime.coverage ?? 0) >= minimumCrimeCoverage) ? crime : undefined;
 }
 
 export interface Search {

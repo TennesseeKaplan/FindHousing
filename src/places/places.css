@@ -173,7 +173,7 @@
 .key-outdoors { background: #496f58; color: #fff; }
 .key-church { background: #695480; color: #fff; }
 .key-base { background: #a8bc9c; }
-.map-key-ramp > i { display: block; height: 7px; border-radius: 2px; margin: 3px 0 1px; background: linear-gradient(90deg, #805031, #faf2df); }
+.map-key-ramp > i { display: block; height: 7px; border-radius: 2px; margin: 3px 0 1px; background: linear-gradient(90deg, #532713, #fff4d9); }
 .map-key-ramp > div { display: flex; justify-content: space-between; color: #61776c; font-size: 10px; }
 .places-mobile-nav, .county-sheet { display: none; }
 .result-order { display: flex; justify-content: space-between; align-items: center; padding: 6px 12px; gap: 8px; font-size: 12px; border-bottom: 1px solid var(--line); }
@@ -209,7 +209,7 @@
 }
 
 .map-key-outlines > span { display: flex; gap: 6px; align-items: center; }
-.map-key-outlines .crime-key-swatch { display: inline-block; width: 17px; height: 11px; background-image: linear-gradient(45deg, transparent 43%, #ad152c 45%, #ad152c 55%, transparent 57%), linear-gradient(-45deg, transparent 43%, #ad152c 45%, #ad152c 55%, transparent 57%); }
+.map-key-outlines .crime-key-swatch { display: inline-block; width: 17px; height: 11px; --hatch-color: #ad152c; background-image: linear-gradient(45deg, transparent 43%, var(--hatch-color) 45%, var(--hatch-color) 55%, transparent 57%), linear-gradient(-45deg, transparent 43%, var(--hatch-color) 45%, var(--hatch-color) 55%, transparent 57%); }
 .places-map-region { display: flex; align-items: center; gap: 8px; padding: 8px 12px; font-size: 12px; }
 
 .places-map-toolbar { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; }
@@ -257,3 +257,23 @@
   .county-sheet-details[hidden] { display: none; }
   .county-sheet-details h3 { font-size: 15px; margin: 0 0 5px; }
 }
+
+.source-tabs { position: sticky; top: 0; background: #fff; border-bottom: 1px solid #e1e9e4; }
+.source-tabs button { min-height: 36px; flex: 1; }
+.source-tabs [aria-selected="true"] { color: #244a38; border-color: #2c563e; font-weight: 750; }
+.map-source-table { width: 100%; border-collapse: collapse; font-size: 11px; line-height: 1.25; }
+.map-source-table th, .map-source-table td { padding: 6px 4px; border-bottom: 1px solid #e1e9e4; text-align: left; vertical-align: top; }
+.map-source-table small { display: block; margin-top: 3px; font-size: 10px; color: #52665b; }
+@media (max-width: 750px) { .source-tabs button { min-height: 44px; } }
+
+.narrow-search-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin-bottom: 9px; font-size: 12px; }
+.county-filter-status { padding: 8px 12px; font-size: 12px; }
+.county-filter-dialog form { display: grid; gap: 12px; }
+.county-filter-dialog form > label { display: grid; gap: 5px; }
+.county-filter-slider > span { display: flex; justify-content: space-between; gap: 10px; }
+.county-filter-slider output { white-space: nowrap; font-weight: 700; }
+.county-filter-slider input { width: 100%; accent-color: #285e52; }
+.county-filter-dialog form > p { color: #53685d; font-size: 12px; margin-bottom: 0; }
+.county-filter-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+.map-key-outlines .crime-key-ny { --hatch-color: #681ba3; background-size: 6px 6px; }
