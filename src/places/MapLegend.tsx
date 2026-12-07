@@ -1,8 +1,8 @@
 import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Button, HTMLSelect, Switch } from '@blueprintjs/core';
-import { crimeBreaks, crimeSource, demographics, metricBreaks, metrics, nationalMedians } from './data';
-import type { Demographic, Metric } from './data';
+import { ageColors, crimeBreaks, crimeSource, demographics, metricBreaks, metrics, nationalMedians, walkabilityColors } from './data';
+import type { Demographic, DemographicLayer, Metric } from './data';
 import type { MapLayers } from './PlacesMap';
 
 const ageGroups: Demographic[] = ['under18', 'age18to64', 'age65'];
@@ -50,17 +50,18 @@ export function MapLegend({ layers, onLayer, metric, onMetric, demographic, onDe
   onLayer: (layer: keyof MapLayers, enabled: boolean) => void;
   metric: Metric;
   onMetric: (metric: Metric) => void;
-  demographic: Demographic;
-  onDemographic: (demographic: Demographic) => void;
+  demographic: DemographicLayer;
+  onDemographic: (demographic: DemographicLayer) => void;
   winner: string;
   onWinner: (winner: string) => void;
 }) {
 
   const [keyOpen, setKeyOpen] = useState(true);
   const [tab, setTab] = useState<'layers' | 'sources'>('layers');
-  const isAge = ageGroups.includes(demographic);
+  const [race, setRace] = useState<Demographic>('white');
+  const isAge = demographic === 'medianAge';
 
-  function chooseDemographic(value: Demographic) {
+  function chooseDemographic(value: DemographicLayer) {
     onLayer('demographics', true);
     onDemographic(value);
   }
@@ -93,12 +94,17 @@ export function MapLegend({ layers, onLayer, metric, onMetric, demographic, onDe
         </LayerRow>
         <LayerRow label="Demographics" enabled={layers.demographics} onChange={enabled => onLayer('demographics', enabled)}>
           <div className="layer-tabs" role="group" aria-label="Demographic type">
-            <button type="button" aria-pressed={isAge} onClick={() => chooseDemographic(isAge ? demographic : 'age65')}>Age</button>
-            <button type="button" aria-pressed={!isAge} onClick={() => chooseDemographic(isAge ? 'white' : demographic)}>Race and origin</button>
+            <button type="button" aria-pressed={isAge} onClick={() => chooseDemographic('medianAge')}>Age</button>
+            <button type="button" aria-pressed={!isAge} onClick={() => chooseDemographic(race)}>Race</button>
           </div>
-          <HTMLSelect aria-label="Demographic measure" fill value={demographic} onChange={event => chooseDemographic(event.currentTarget.value as Demographic)}>
-            {(isAge ? ageGroups : raceGroups).map(value => <option key={value} value={value}>{demographics[value]}</option>)}
-          </HTMLSelect>
+          {isAge ? <small>Median age compared with the U.S. median of 38.9 years.</small> :
+            <HTMLSelect aria-label="Race and Hispanic origin" fill value={race} onChange={event => {
+              const selected = event.currentTarget.value as Demographic;
+              setRace(selected);
+              chooseDemographic(selected);
+            }}>
+              {raceGroups.map(value => <option key={value} value={value}>{demographics[value]}</option>)}
+            </HTMLSelect>}
         </LayerRow>
         <p className="layer-section-label">Map overlays</p>
         <LayerRow label="Housing and income" enabled={layers.metrics} onChange={enabled => onLayer('metrics', enabled)}>
@@ -109,6 +115,7 @@ export function MapLegend({ layers, onLayer, metric, onMetric, demographic, onDe
             {Object.entries(metrics).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </HTMLSelect>
         </LayerRow>
+        <LayerRow label="Walkability" enabled={layers.walkability} onChange={enabled => onLayer('walkability', enabled)} />
         <LayerRow label="Reported violent crime" enabled={layers.crime} onChange={enabled => onLayer('crime', enabled)} />
         <LayerRow label="Outdoor places" enabled={layers.outdoors} onChange={enabled => onLayer('outdoors', enabled)} />
         <LayerRow label="Catholic churches" enabled={layers.churches} onChange={enabled => onLayer('churches', enabled)}>
@@ -137,10 +144,16 @@ export function MapLegend({ layers, onLayer, metric, onMetric, demographic, onDe
           {(!winner || winner === 'Democratic') && <span><i className="key-dem" />Democratic winner</span>}
           {(!winner || winner === 'Republican') && <span><i className="key-rep" />Republican winner</span>}
         </>}
-        {layers.demographics && <div className="map-key-ramp">
-          <span>{demographics[demographic]}</span>
-          <i aria-hidden="true" /><div><span>0% · lower</span><span>100% · higher</span></div>
-        </div>}
+        {layers.demographics && (demographic === 'medianAge'
+          ? <div className="map-key-outlines">
+            <span>Median age</span><small>U.S. median 38.9 years</small>
+            {['Under 35', '35–39', '40–44', '45 and up'].map((label, index) =>
+              <span key={label}><i className="age-key-swatch" style={{ background: ageColors[index] }} />{label}</span>)}
+          </div>
+          : <div className="map-key-ramp">
+            <span>{demographics[demographic]}</span>
+            <i aria-hidden="true" /><div><span>0% · lower</span><span>100% · higher</span></div>
+          </div>)}
         {layers.metrics && region !== 'US' && zoom >= 6 && <div className="map-key-outlines">
           <span>{metrics[metric]}</span>
           <small>U.S. median ${nationalMedians[metric].toLocaleString('en-US')}</small>
@@ -150,7 +163,7 @@ export function MapLegend({ layers, onLayer, metric, onMetric, demographic, onDe
         {layers.crime && <div className="map-key-outlines">
           <span>Reported violent crime</span>
           <small>2025 nationally · NYC 2024</small>
-          {region === 'US' ? <small>Choose a state to see county rates.</small> : <>
+          <>
             <small>Offenses per 100,000</small>
             {[
               `Under ${crimeBreaks[0]}`,
@@ -162,12 +175,17 @@ export function MapLegend({ layers, onLayer, metric, onMetric, demographic, onDe
             </span>)}
             <span><i className="crime-key-swatch crime-key-ny" />NYC boroughs · NY State, 2024</span>
             <small>Red shows the 2025 FBI-based rates. Blanks mean unavailable or coverage below 90%.</small>
-          </>}
+          </>
           <small><a href={crimeSource} target="_blank" rel="noreferrer">FBI UCR · Probative Growth</a></small>
+        </div>}
+        {layers.walkability && <div className="map-key-outlines">
+          <span>Walkability · EPA</span><small>County average, 1–20</small>
+          {['Under 6', '6 to under 10', '10 to under 14', '14 and up'].map((label, index) =>
+            <span key={label}><i className="walk-key-swatch" style={{ borderColor: walkabilityColors[index] }} />{label}</span>)}
         </div>}
         {layers.outdoors && region !== 'US' && zoom >= 7 && <span><i className="key-outdoors">▲</i>Outdoor places</span>}
         {layers.churches && region !== 'US' && zoom >= 7 && <span><i className="key-church">✚</i>Catholic churches</span>}
-        {!layers.election && !layers.demographics && (region === 'US' || (!layers.crime && (!layers.metrics || zoom < 6) && (zoom < 7 || (!layers.outdoors && !layers.churches)))) && <span><i className="key-base" />County boundaries</span>}
+        {!layers.election && !layers.demographics && !layers.crime && !layers.walkability && (region === 'US' || ( (!layers.metrics || zoom < 6) && (zoom < 7 || (!layers.outdoors && !layers.churches)))) && <span><i className="key-base" />County boundaries</span>}
       </div>
     </aside>
   </>;

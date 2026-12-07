@@ -83,6 +83,11 @@ export const points: { name: string; description: string; type: PoiType; icon: s
 
 export const nationalMedians: Record<Metric, number> = { home: 332700, rent: 1413, income: 80734 };
 export const metricBreaks: Record<Metric, [number, number]> = { home: [285000, 385000], rent: [1200, 1650], income: [69000, 93000] };
+export const ageBreaks = [35, 40, 45];
+export const ageColors = ['#f6d77b', '#d8a67d', '#a26a82', '#562455'];
+export const walkabilityBreaks = [6, 10, 14];
+export const walkabilityColors = ['#91aa91', '#56966d', '#277747', '#075524'];
+
 export const nyCrimeSource = 'https://data.ny.gov/d/34dd-6g2j';
 export const crimeSource = 'https://doi.org/10.5281/zenodo.24011321';
 export const crimeBreaks = [200, 400, 700];
@@ -106,6 +111,7 @@ export const demographics = {
   multiracial: 'Two or more races (non-Hispanic)',
 } as const;
 export type Demographic = keyof typeof demographics;
+export type DemographicLayer = Demographic | 'medianAge';
 
 export interface CountyProperties {
   id: string;

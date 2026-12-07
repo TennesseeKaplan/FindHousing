@@ -277,3 +277,6 @@
 .county-filter-actions { display: flex; justify-content: flex-end; gap: 8px; }
 
 .map-key-outlines .crime-key-ny { --hatch-color: #681ba3; background-size: 6px 6px; }
+
+.map-key-outlines .age-key-swatch { width: 14px; height: 9px; border-radius: 2px; }
+.map-key-outlines .walk-key-swatch { width: 17px; height: 8px; border-top: 2px solid; border-bottom: 2px solid; }

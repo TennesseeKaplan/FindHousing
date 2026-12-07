@@ -6,8 +6,9 @@ import metricsUrl from './county-metrics.json?url';
 import countyIndex from './county-index.json';
 import rawFacets from './county-facets.json';
 import walkability from './county-walkability.json';
+import medianAges from './median-ages.json';
 import { crimeSource, demographics, geographyLabel, industries, metrics, minimumCrimeCoverage, nyCrimeSource, reportableCrime } from './data';
-import type { CountyMetrics, CountyProperties, Demographic, Industry, Metric, MetricsSnapshot } from './data';
+import type { CountyMetrics, CountyProperties, Demographic, DemographicLayer, Industry, Metric, MetricsSnapshot } from './data';
 import { PlacesMap } from './PlacesMap';
 import type { CountyCollection, MapFocus, MapLayers } from './PlacesMap';
 import { MapLegend } from './MapLegend';
@@ -16,9 +17,10 @@ import './places.css';
 const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
 const walkabilitySource = 'https://www.epa.gov/smartgrowth/smart-location-mapping#walkability';
 const countyWalkability: Record<string, number> = walkability;
+const medianAge: Record<string, number> = medianAges;
 const censusSource = 'https://www.census.gov/programs-surveys/acs/data/summary-file.2024.html';
 const initialLayers: MapLayers = {
-  election: true, metrics: true, outdoors: true, churches: false, demographics: false, crime: false,
+  election: true, metrics: true, outdoors: true, churches: false, demographics: false, crime: false, walkability: false,
 };
 
 const facets: Record<string, { winner: string | null; crime: number | null; churches: number; outdoors: number }> = rawFacets;
@@ -78,13 +80,14 @@ export function ExplorePlaces() {
   const [region, setRegion] = useState('US');
   const [states, setStates] = useState<CountyCollection | null>(null);
   const [regional, setRegional] = useState<{ region: string; counties: CountyCollection } | null>(null);
+  const [overview, setOverview] = useState<CountyCollection | null>(null);
   const [snapshot, setSnapshot] = useState<MetricsSnapshot | null>(null);
   const [mapError, setMapError] = useState(false);
   const [regionError, setRegionError] = useState(false);
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(40);
   const [layers, setLayers] = useState(initialLayers);
-  const [demographic, setDemographic] = useState<Demographic>('white');
+  const [demographic, setDemographic] = useState<DemographicLayer>('white');
   const [metric, setMetric] = useState<Metric>('rent');
   const [winner, setWinner] = useState('');
   const [mobileView, setMobileView] = useState<'map' | 'results'>('map');
@@ -100,6 +103,14 @@ export function ExplorePlaces() {
     loadJson<MetricsSnapshot>(metricsUrl, controller.signal).then(setSnapshot).catch(reportError);
     return () => controller.abort();
   }, []);
+
+  useEffect(() => {
+    if (region !== 'US' || overview || (!layers.crime && !layers.walkability)) return;
+    const controller = new AbortController();
+    loadJson<CountyCollection>('./place-geography/county-overview.geojson', controller.signal).then(setOverview)
+      .catch(() => { if (!controller.signal.aborted) setMapError(true); });
+    return () => controller.abort();
+  }, [layers.crime, layers.walkability, overview, region]);
 
   useEffect(() => {
     if (region === 'US') return;
@@ -252,6 +263,7 @@ export function ExplorePlaces() {
         </details>}
         <details className="place-economy-details">
           <summary>County demographics</summary>
+          {medianAge[detailCounty.id] != null && <p>Median age <strong>{medianAge[detailCounty.id].toFixed(1)} years</strong></p>}
           <Source href={censusSource}>ACS ’20–’24</Source>
           <dl className="place-facts">{Object.entries(demographics).map(([id, label]) => {
             const value = detailCounty.demographics?.[id as Demographic];
@@ -306,7 +318,7 @@ export function ExplorePlaces() {
             <PlacesMap counties={mapGeography} region={region} onState={browseRegion} snapshot={snapshot} layers={layers} metric={metric}
               demographic={demographic} winner={winner} selected={activeCountyId} focus={focus} mobileView={mobileView}
               onSelect={selectCounty} onDetails={showCountyDetails} mobile={mobile} onZoom={setZoom}
-              matching={matching} contextStates={region === 'US' && filtering ? states : null} />
+              matching={matching} overview={overview} contextStates={region === 'US' && filtering ? states : null} />
             <MapLegend layers={layers} onLayer={changeLayer} region={region} zoom={zoom}
               pickerOpen={layerPickerOpen} onPicker={setLayerPickerOpen}
               metric={metric} onMetric={setMetric} demographic={demographic} onDemographic={setDemographic}

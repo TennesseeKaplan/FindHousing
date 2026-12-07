@@ -2,8 +2,13 @@ import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import type { FeatureCollection, Geometry } from 'geojson';
 import 'leaflet/dist/leaflet.css';
-import { crimeBreaks, geographyLabel, metricBreaks, metrics, nyCrimeSource, reportableCrime } from './data';
-import type { CountyProperties, Demographic, Metric, MetricsSnapshot } from './data';
+import { ageBreaks, ageColors, crimeBreaks, geographyLabel, metricBreaks, metrics, nyCrimeSource, reportableCrime, walkabilityBreaks, walkabilityColors } from './data';
+import type { CountyProperties, DemographicLayer, Metric, MetricsSnapshot } from './data';
+
+import walkability from './county-walkability.json';
+import medianAges from './median-ages.json';
+const countyWalkability: Record<string, number> = walkability;
+const medianAge: Record<string, number> = medianAges;
 
 export type CountyCollection = FeatureCollection<Geometry, CountyProperties>;
 
@@ -14,6 +19,7 @@ export interface MapLayers {
   churches: boolean;
   demographics: boolean;
   crime: boolean;
+  walkability: boolean;
 }
 
 export type MapFocus = { type: 'overview' } | { type: 'county'; id: string; popup?: L.LatLng };
@@ -37,12 +43,12 @@ function pointDetails([name, category]: MapPoint, region: string) {
   return fragment;
 }
 
-export function PlacesMap({ counties, snapshot, layers, metric, demographic, winner, selected, focus, mobileView, region, onState, onSelect, onDetails, mobile, onZoom, matching, contextStates }: {
+export function PlacesMap({ counties, snapshot, layers, metric, demographic, winner, selected, focus, mobileView, region, onState, onSelect, onDetails, mobile, onZoom, matching, overview, contextStates }: {
   counties: CountyCollection | null;
   snapshot: MetricsSnapshot | null;
   layers: MapLayers;
   metric: Metric;
-  demographic: Demographic;
+  demographic: DemographicLayer;
   winner: string;
   selected: string | null;
   focus: MapFocus;
@@ -51,6 +57,7 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, win
   onZoom: (zoom: number) => void;
   matching: Set<string> | null;
   contextStates: CountyCollection | null;
+  overview: CountyCollection | null;
   region: string;
   onState: (id: string) => void;
   onSelect: (county: CountyProperties, position: L.LatLng) => void;
@@ -78,7 +85,7 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, win
     const reportZoom = () => onZoom(instance.getZoom());
     instance.on('zoomend', reportZoom);
     reportZoom();
-    for (const [pane, order] of [['housingDots', 410], ['crimeHatch', 420]] as const) {
+    for (const [pane, order] of [['housingDots', 410], ['crimeHatch', 420], ['walkabilityLines', 425]] as const) {
       const overlay = instance.createPane(pane);
       overlay.style.zIndex = String(order);
       overlay.style.pointerEvents = 'none';
@@ -152,21 +159,24 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, win
       const isSelected = county.id === selected;
       const isMatch = matching?.has(county.id);
       const dimmed = matching != null && !isMatch && !isSelected;
-      const share = layers.demographics ? county.demographics?.[demographic] : undefined;
+      const share = layers.demographics && demographic !== 'medianAge' ? county.demographics?.[demographic] : undefined;
+      const age = layers.demographics && demographic === 'medianAge' ? medianAge[county.id] : undefined;
+      const ageColor = age == null ? undefined : ageColors[ageBreaks.filter(limit => age >= limit).length];
       const electionColor = county.winner === 'Republican' ? '#d77568' : county.winner === 'Democratic' ? '#719cc7' : '#a8bc9c';
       const useElection = layers.election && (!winner || county.winner === winner);
       const value = county.housing?.[metric] ?? snapshot?.counties[county.id]?.housing[metric]?.estimate;
       path.setStyle({
         color: isSelected ? '#123e37' : isMatch ? '#12635a' : '#f5faf3',
         weight: isSelected ? 3.5 : isMatch ? 2.2 : 0.85,
-        fillColor: region === 'US' && isMatch ? '#31b19a' : useElection ? electionColor : share !== undefined ? `color-mix(in srgb, #fff4d9 ${share}%, #532713)` : '#a8bc9c',
-        fillOpacity: dimmed ? 0.05 : region === 'US' && isMatch ? 0.72 : share !== undefined ? 0.92 : isSelected ? 0.42 : useElection ? 0.29 + (county.margin ?? 0) * 0.22 : 0.13,
+        fillColor: region === 'US' && isMatch ? '#31b19a' : useElection ? electionColor : share !== undefined ? `color-mix(in srgb, #fff4d9 ${share}%, #532713)` : ageColor ?? '#a8bc9c',
+        fillOpacity: dimmed ? 0.05 : region === 'US' && isMatch ? 0.72 : share !== undefined || ageColor ? 0.92 : isSelected ? 0.42 : useElection ? 0.29 + (county.margin ?? 0) * 0.22 : 0.13,
       });
       const element = path.getElement();
       element?.classList.toggle('county-selected', isSelected);
       element?.setAttribute('aria-pressed', String(isSelected));
       const label = document.createElement('span');
       label.textContent = geographyLabel(county);
+      if (age != null) label.append(` · Median age ${age.toFixed(1)}`);
       if (county.housing && layers.metrics && value != null) {
         label.append(` · ${metrics[metric]} $${value.toLocaleString('en-US')}`);
       }
@@ -261,21 +271,29 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, win
 
   useEffect(() => {
     const instance = map.current;
-    if (!instance || !counties || region === 'US') return;
+    const polygons = region === 'US' ? overview : counties;
+    if (!instance || !polygons) return;
     const namespace = 'http://www.w3.org/2000/svg';
     const overlays: { pane: string; enabled: boolean; minimumZoom: number; spacings: number[]; bucket: (county: CountyProperties) => number }[] = [
       {
-        pane: 'housingDots', enabled: layers.metrics, minimumZoom: 6, spacings: [17, 12, 8],
+        pane: 'housingDots', enabled: layers.metrics && region !== 'US', minimumZoom: 6, spacings: [17, 12, 8],
         bucket: county => {
           const value = snapshot?.counties[county.id]?.housing[metric]?.estimate;
           return value == null ? -1 : metricBreaks[metric].filter(limit => value >= limit).length;
         },
       },
       {
-        pane: 'crimeHatch', enabled: layers.crime, minimumZoom: 0, spacings: [20, 14, 9, 6, 20, 14, 9, 6],
+        pane: 'crimeHatch', enabled: layers.crime, minimumZoom: 0, spacings: region === 'US' ? [12, 9, 6, 4, 12, 9, 6, 4] : [20, 14, 9, 6, 20, 14, 9, 6],
         bucket: county => {
           const crime = reportableCrime(county);
           return crime ? crimeBreaks.filter(limit => crime.rate >= limit).length + (crime.source === 'ny-dcjs' ? crimeBreaks.length + 1 : 0) : -1;
+        },
+      },
+      {
+        pane: 'walkabilityLines', enabled: layers.walkability, minimumZoom: 0, spacings: region === 'US' ? [6, 6, 6, 6] : [9, 9, 9, 9],
+        bucket: county => {
+          const score = countyWalkability[county.id];
+          return score == null ? -1 : walkabilityBreaks.filter(limit => score >= limit).length;
         },
       },
     ];
@@ -294,6 +312,12 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, win
           hatch.setAttribute('stroke', index > crimeBreaks.length ? '#681ba3' : '#ad152c');
           hatch.setAttribute('stroke-width', '0.9');
           pattern.append(hatch);
+        } else if (pane === 'walkabilityLines') {
+          const line = document.createElementNS(namespace, 'path');
+          line.setAttribute('d', `M0 ${spacing / 2}H${spacing}`);
+          line.setAttribute('stroke', walkabilityColors[index]);
+          line.setAttribute('stroke-width', String(1 + index * 0.35));
+          pattern.append(line);
         } else {
           const dot = document.createElementNS(namespace, 'circle');
           dot.setAttribute('cx', String(spacing / 2));
@@ -305,7 +329,7 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, win
         definitions.append(pattern);
       });
       instance.getPane(pane)?.querySelector('svg')?.prepend(definitions);
-      const overlay = L.geoJSON(counties, {
+      const overlay = L.geoJSON(polygons, {
         pane, interactive: false,
         filter: feature => (!matching || matching.has(feature.properties.id)) && bucket(feature.properties) >= 0,
         style: feature => ({
@@ -323,7 +347,7 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, win
       return () => { instance.off('zoomend', show); overlay.remove(); renderer.remove(); };
     });
     return () => cleanups.forEach(cleanup => cleanup());
-  }, [counties, snapshot, layers.metrics, layers.crime, matching, metric, region]);
+  }, [counties, overview, snapshot, layers.metrics, layers.crime, layers.walkability, matching, metric, region]);
 
   useEffect(() => {
     const instance = map.current;
