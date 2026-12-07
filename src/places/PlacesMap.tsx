@@ -76,7 +76,7 @@ function pointDetails([name, category, , , state]: MapPoint, region: string) {
   return fragment;
 }
 
-export function PlacesMap({ counties, snapshot, layers, metric, demographic, contest, winner, selected, focus, mobileView, region, onState, onSelect, onDetails, mobile, onZoom, matching, overview, contextStates, states }: {
+export function PlacesMap({ counties, snapshot, layers, metric, demographic, contest, winner, selected, focus, mobileView, region, pointRegion, onState, onSelect, onDetails, mobile, onZoom, matching, overview, contextStates, states }: {
   counties: CountyCollection | null;
   snapshot: MetricsSnapshot | null;
   layers: MapLayers;
@@ -94,6 +94,7 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, con
   overview: CountyCollection | null;
   states: CountyCollection | null;
   region: string;
+  pointRegion?: string;
   onState: (id: string, keepViewport?: boolean) => void;
   onSelect: (county: CountyProperties, position: L.LatLng) => void;
   onDetails: (countyId: string) => void;
@@ -138,7 +139,7 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, con
 
   useEffect(() => {
     const instance = map.current;
-    if (!instance || !states) return;
+    if (!instance || !states || matching) return;
     let userPanning = false;
     const start = () => { userPanning = true; };
     const update = () => {
@@ -151,7 +152,7 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, con
     instance.on('dragstart', start);
     instance.on('moveend', update);
     return () => { instance.off('dragstart', start); instance.off('moveend', update); };
-  }, [states, region]);
+  }, [states, region, matching]);
 
   useEffect(() => {
     const instance = map.current;
@@ -293,8 +294,8 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, con
     const housing = snapshot?.counties[focus.id]?.housing;
     const rent = selectedRent(housing);
     for (const [label, value] of [
-      ['Monthly rent', rent?.estimate],
-      ['Median home value', housing?.home?.estimate],
+      ['Monthly Rent', rent?.estimate],
+      ['Median Home Value', housing?.home?.estimate],
     ] as const) {
       const term = document.createElement('dt');
       const estimate = document.createElement('dd');
@@ -306,7 +307,7 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, con
     source.textContent = rent ? `Rent: ${rentLabels[rent.kind]}` : 'ACS 2020–2024';
     const details = document.createElement('button');
     details.type = 'button';
-    details.textContent = 'County details';
+    details.textContent = 'County Details';
     details.addEventListener('click', () => onDetails(focus.id));
     card.append(title, figures);
     const election = electionFor(contest, county);
@@ -436,7 +437,7 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, con
     const cache = pointCache.current;
     const visibleLayers = [
       ...(layers.churches ? [{ key: 'churches', url: './church-points.json', church: true }] : []),
-      ...(layers.outdoors && region !== 'US' ? [{ key: region, url: `./place-points/${region}.json?v=reverent-mass`, church: false }] : []),
+      ...(layers.outdoors && pointRegion && pointRegion !== 'US' ? [{ key: pointRegion, url: `./place-points/${pointRegion}.json?v=reverent-mass`, church: false }] : []),
     ];
     const cleanups = visibleLayers.map(({ key, url, church }) => {
       const markers = L.layerGroup().addTo(instance);
@@ -503,11 +504,11 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, con
               const item = document.createElement('details');
               const summary = document.createElement('summary');
               summary.textContent = point[0];
-              item.append(summary, pointDetails(point, region));
+              item.append(summary, pointDetails(point, pointRegion ?? region));
               list.append(item);
             }
             details.append(list);
-          } else details.append(pointDetails(group[0], region));
+          } else details.append(pointDetails(group[0], pointRegion ?? region));
           const glyph = document.createElement('span');
           glyph.textContent = nearby ? `+${group.length} ${church ? 'churches' : 'places'}`
             : church ? '✚' : ['Lake', 'Beach', 'Falls', 'Bay', 'Reservoir'].includes(category) ? '≈' : '▲';
@@ -531,7 +532,7 @@ export function PlacesMap({ counties, snapshot, layers, metric, demographic, con
       return () => { disposed = true; instance.off('moveend', showPoints); markers.remove(); };
     });
     return () => cleanups.forEach(cleanup => cleanup());
-  }, [layers.outdoors, layers.churches, mobile, region]);
+  }, [layers.outdoors, layers.churches, mobile, pointRegion, region]);
 
   return <div className="places-map" ref={container} role="region" aria-label={region === 'US' && !matching ? "United States map with selectable states" : "Map with selectable counties"} />;
 }

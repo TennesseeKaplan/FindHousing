@@ -31,7 +31,7 @@ Blueprint supplies the search controls, listing cards, and dialogs. Leaflet rend
 
 Open [Explore Places](https://tennesseekaplan.github.io/FindHousing/explore/) or visit [the local map](http://localhost:3000/explore/) after starting the dev server. Select a state on the map or search for a county in the side panel. **Reset to U.S.** returns to the country overview. On phones, the bottom toolbar opens Search and Layers. Tap a county for its rent summary, then swipe the sheet up or choose **Full details**.
 
-Use **Narrow your search** to combine election winner, income, housing costs, reported violent crime, and mapped point counts. Matching counties highlight nationwide. **Clear filters** restores the full view. The **Layers → Sources** tab lists the datasets and vintages.
+Use **Narrow Your Search** to combine election winner, income, housing costs, reported violent crime, and mapped point counts. Matching counties highlight nationwide. **Back to Results** returns to the filtered overview, and **Clear Filters** restores regular browsing. The **Layers → Sources** tab lists the datasets and vintages.
 
 The rent layer and county cards prefer October 2026 Zillow market rent and use 2020–2024 Census rent paid where Zillow is unavailable. Black and blue dots identify Zillow and Census figures respectively. Income uses the 2025 ACS 1-year release where available and the 2020–2024 ACS elsewhere. Demographics use Census Vintage 2025. The election picker separates the 2026 Senate and governor races from the 2024 presidential vote.
 

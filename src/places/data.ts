@@ -26,9 +26,9 @@ export type Industry = keyof typeof industries;
 export type Metric = 'home' | 'marketRent' | 'income';
 
 export const metrics: Record<Metric, string> = {
-  home: 'Median home value',
-  marketRent: 'Monthly rent',
-  income: 'Median household income',
+  home: 'Median Home Value',
+  marketRent: 'Monthly Rent',
+  income: 'Median Household Income',
 };
 
 export interface Observation {
@@ -131,7 +131,7 @@ export interface CountyProperties {
 }
 
 export const electionContests = {
-  senate2026: '2026 U.S. Senate', governor2026: '2026 governor', president2024: '2024 presidential vote',
+  senate2026: '2026 U.S. Senate', governor2026: '2026 Governor', president2024: '2024 Presidential Vote',
 } as const;
 export type ElectionContest = keyof typeof electionContests;
 export const election2026Source = 'https://callthemap.com/results';

@@ -2,7 +2,7 @@
 
 Open [Explore Places](https://tennesseekaplan.github.io/FindHousing/explore/) on GitHub Pages or run `npm run dev` and open `http://localhost:3000/explore/`. Use the map or the county search to navigate. **Reset to U.S.** returns to the national view. Use **Map region** to select Alaska or Hawaii.
 
-**Narrow your search** intersects selected county criteria. Missing crime and housing figures cannot satisfy an active limit. The map filters against the same rates and publicly mapped point counts shown in the data sources. Open **Layers → Sources** for links and vintages.
+**Narrow Your Search** intersects selected county criteria. Missing crime and housing figures cannot satisfy an active limit. Opening a match keeps the filtered map and list in view. A reload restores the filters in the same browser tab. **Back to Results** restores the filtered overview. **Clear Filters** returns to regular browsing. The map filters against the same rates and publicly mapped point counts shown in the data sources. Open **Layers → Sources** for links and vintages.
 
 ## Map data
 
